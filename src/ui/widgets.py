@@ -17,7 +17,6 @@ class AudioVisualizer(ctk.CTkFrame):
             self, 
             width=self.width, 
             height=self.height,
-            bg="transparent",
             highlightthickness=0
         )
         self.canvas.pack(fill="both", expand=True)

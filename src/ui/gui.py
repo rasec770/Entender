@@ -10,7 +10,7 @@ from PIL import ImageGrab
 
 from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList
 from ..audio.devices import list_audio_devices
-from ..audio.recorder import record_dual_audio, get_folder_name
+from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone, test_dual_channels
 from ..transcription.transcriber import transcribe_audio
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
 
@@ -129,9 +129,11 @@ class EntenderGUI(ctk.CTk):
         
         self.tab_recording = tabs.add("Grabación")
         self.tab_sessions = tabs.add("Sesiones")
+        self.tab_tests = tabs.add("Pruebas")
         
         self.create_recording_tab()
         self.create_sessions_tab()
+        self.create_tests_tab()
     
     def create_recording_tab(self):
         info_frame = ctk.CTkFrame(self.tab_recording)
@@ -182,6 +184,148 @@ class EntenderGUI(ctk.CTk):
             on_select=self.on_session_select
         )
         self.session_list.pack(fill="both", expand=True, padx=10, pady=10)
+    
+    def create_tests_tab(self):
+        tests_frame = ctk.CTkScrollableFrame(self.tab_tests, label="Pruebas de Dispositivos")
+        tests_frame.pack(fill="both", expand=True, padx=10, pady=10)
+        
+        mic_test_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
+        mic_test_frame.pack(fill="x", pady=10)
+        
+        mic_test_title = ctk.CTkLabel(
+            mic_test_frame,
+            text="🎤 Prueba de Micrófono",
+            font=("Arial", 14, "bold"),
+            anchor="w"
+        )
+        mic_test_title.pack(fill="x", pady=(0, 5))
+        
+        mic_test_desc = ctk.CTkLabel(
+            mic_test_frame,
+            text="Graba 3 segundos del micrófono seleccionado y muestra el nivel de audio",
+            font=("Arial", 11),
+            text_color="#888888",
+            anchor="w"
+        )
+        mic_test_desc.pack(fill="x", pady=(0, 10))
+        
+        mic_test_btn = ctk.CTkButton(
+            mic_test_frame,
+            text="▶ Iniciar Prueba de Micrófono",
+            fg_color="#0066aa",
+            hover_color="#0088cc",
+            height=40,
+            command=self.test_microphone
+        )
+        mic_test_btn.pack(fill="x", pady=5)
+        
+        self.mic_test_result = ctk.CTkLabel(
+            mic_test_frame,
+            text="",
+            font=("Arial", 11),
+            text_color="#888888",
+            anchor="w"
+        )
+        self.mic_test_result.pack(fill="x", pady=5)
+        
+        dual_test_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
+        dual_test_frame.pack(fill="x", pady=10)
+        
+        dual_test_title = ctk.CTkLabel(
+            dual_test_frame,
+            text="🎧 Prueba de Audio Dual (Sistema + Micrófono)",
+            font=("Arial", 14, "bold"),
+            anchor="w"
+        )
+        dual_test_title.pack(fill="x", pady=(0, 5))
+        
+        dual_test_desc = ctk.CTkLabel(
+            dual_test_frame,
+            text="Graba 5 segundos de audio del sistema y del micrófono simultáneamente",
+            font=("Arial", 11),
+            text_color="#888888",
+            anchor="w"
+        )
+        dual_test_desc.pack(fill="x", pady=(0, 10))
+        
+        dual_test_btn = ctk.CTkButton(
+            dual_test_frame,
+            text="▶ Iniciar Prueba Dual",
+            fg_color="#aa6600",
+            hover_color="#cc8822",
+            height=40,
+            command=self.test_dual_channels
+        )
+        dual_test_btn.pack(fill="x", pady=5)
+        
+        self.dual_test_result = ctk.CTkLabel(
+            dual_test_frame,
+            text="",
+            font=("Arial", 11),
+            text_color="#888888",
+            anchor="w"
+        )
+        self.dual_test_result.pack(fill="x", pady=5)
+        
+        screenshot_test_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
+        screenshot_test_frame.pack(fill="x", pady=10)
+        
+        screenshot_test_title = ctk.CTkLabel(
+            screenshot_test_frame,
+            text="📸 Prueba de Captura de Pantalla",
+            font=("Arial", 14, "bold"),
+            anchor="w"
+        )
+        screenshot_test_title.pack(fill="x", pady=(0, 5))
+        
+        screenshot_test_desc = ctk.CTkLabel(
+            screenshot_test_frame,
+            text="Realiza una captura de pantalla y la guarda como prueba_screenshot.png",
+            font=("Arial", 11),
+            text_color="#888888",
+            anchor="w"
+        )
+        screenshot_test_desc.pack(fill="x", pady=(0, 10))
+        
+        screenshot_test_btn = ctk.CTkButton(
+            screenshot_test_frame,
+            text="📸 Realizar Captura de Prueba",
+            fg_color="#00aa66",
+            hover_color="#00cc88",
+            height=40,
+            command=self.test_screenshot
+        )
+        screenshot_test_btn.pack(fill="x", pady=5)
+        
+        self.screenshot_test_result = ctk.CTkLabel(
+            screenshot_test_frame,
+            text="",
+            font=("Arial", 11),
+            text_color="#888888",
+            anchor="w"
+        )
+        self.screenshot_test_result.pack(fill="x", pady=5)
+        
+        devices_info_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
+        devices_info_frame.pack(fill="x", pady=10)
+        
+        devices_info_title = ctk.CTkLabel(
+            devices_info_frame,
+            text="📋 Información de Dispositivos",
+            font=("Arial", 14, "bold"),
+            anchor="w"
+        )
+        devices_info_title.pack(fill="x", pady=(0, 5))
+        
+        devices_info_btn = ctk.CTkButton(
+            devices_info_frame,
+            text="🔄 Listar Dispositivos de Audio",
+            fg_color="#666666",
+            hover_color="#888888",
+            height=40,
+            command=self.show_audio_devices
+        )
+        devices_info_btn.pack(fill="x", pady=5)
     
     def load_devices(self):
         with pyaudio.PyAudio() as p:
@@ -383,6 +527,215 @@ class EntenderGUI(ctk.CTk):
     
     def analyze_session(self):
         print("Funcionalidad de análisis: pendiente de implementar")
+    
+    def test_microphone(self):
+        self.mic_test_result.configure(text="Prueba en progreso...", text_color="#ffaa00")
+        self.update()
+        
+        self.test_thread = threading.Thread(target=self._test_microphone_thread, daemon=True)
+        self.test_thread.start()
+    
+    def _test_microphone_thread(self):
+        import wave
+        import array
+        
+        with pyaudio.PyAudio() as p:
+            try:
+                selected_mic = self.mic_selector.get_selected_device()
+                if not selected_mic:
+                    with p.get_host_api_info_by_type(pyaudio.paWASAPI) as wasapi_info:
+                        mic_dev = p.get_device_info_by_index(wasapi_info["defaultInputDevice"])
+                else:
+                    mic_dev = selected_mic
+                
+                self.mic_test_result.configure(
+                    text=f"Dispositivo: {mic_dev['name']}\nHabla al micrófono durante 3 segundos...",
+                    text_color="#ffaa00"
+                )
+                self.update()
+                
+                stream = p.open(format=pyaudio.paInt16,
+                               channels=1,
+                               rate=int(mic_dev['defaultSampleRate']),
+                               input=True,
+                               input_device_index=mic_dev['index'],
+                               frames_per_buffer=CHUNK_SIZE)
+                
+                frames = []
+                max_volume = 0
+                start_time = time.time()
+                
+                while time.time() - start_time < 3:
+                    data = stream.read(CHUNK_SIZE, exception_on_overflow=False)
+                    samples = array.array('h', data)
+                    for i in range(len(samples)):
+                        samples[i] = int(min(32767, max(-32768, samples[i] * MIC_GAIN)))
+                    frames.append(samples.tobytes())
+                    volume = sum(abs(sample) for sample in samples) / len(samples)
+                    max_volume = max(max_volume, volume)
+                    self.audio_visualizer.update_level(volume)
+                
+                stream.stop_stream()
+                stream.close()
+                
+                test_path = "test_microfono.wav"
+                with wave.open(test_path, 'wb') as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(pyaudio.PyAudio().get_sample_size(pyaudio.paInt16))
+                    wf.setframerate(int(mic_dev['defaultSampleRate']))
+                    wf.writeframes(b''.join(frames))
+                
+                if max_volume > 100:
+                    result_text = f"✅ Prueba completada\n" \
+                                  f"Volumen máximo: {max_volume:.0f}\n" \
+                                  f"Archivo guardado: {test_path}\n" \
+                                  f"Reproduce el archivo para verificar"
+                    result_color = "#00aa00"
+                else:
+                    result_text = f"❌ Prueba completada\n" \
+                                  f"Volumen máximo: {max_volume:.0f}\n" \
+                                  f"No se detectó audio del micrófono"
+                    result_color = "#aa0000"
+                
+                self.mic_test_result.configure(text=result_text, text_color=result_color)
+                self.update()
+                
+            except Exception as e:
+                self.mic_test_result.configure(
+                    text=f"❌ Error en prueba: {str(e)}",
+                    text_color="#aa0000"
+                )
+                self.update()
+    
+    def test_dual_channels(self):
+        self.dual_test_result.configure(text="Prueba en progreso...", text_color="#ffaa00")
+        self.update()
+        
+        self.test_thread = threading.Thread(target=self._test_dual_channels_thread, daemon=True)
+        self.test_thread.start()
+    
+    def _test_dual_channels_thread(self):
+        import wave
+        import array
+        
+        with pyaudio.PyAudio() as p:
+            try:
+                wasapi_info = p.get_host_api_info_by_type(pyaudio.paWASAPI)
+                
+                system_dev = p.get_device_info_by_index(wasapi_info["defaultOutputDevice"])
+                if not system_dev["isLoopbackDevice"]:
+                    for lb in p.get_loopback_device_info_generator():
+                        if system_dev["name"] in lb["name"]: 
+                            system_dev = lb
+                            break
+                
+                selected_mic = self.mic_selector.get_selected_device()
+                if not selected_mic:
+                    mic_dev = p.get_device_info_by_index(wasapi_info["defaultInputDevice"])
+                else:
+                    mic_dev = selected_mic
+                
+                self.dual_test_result.configure(
+                    text=f"Sistema: {system_dev['name']}\nMicrófono: {mic_dev['name']}\n" \
+                          f"Reproduce audio y habla al micrófono durante 5 segundos...",
+                    text_color="#ffaa00"
+                )
+                self.update()
+                
+                RATE = int(system_dev['defaultSampleRate'])
+                system_channels = int(system_dev["maxInputChannels"])
+                mic_channels = int(mic_dev["maxInputChannels"])
+                
+                system_stream = p.open(format=pyaudio.paInt16,
+                                       channels=system_channels,
+                                       rate=RATE,
+                                       input=True,
+                                       input_device_index=system_dev["index"],
+                                       frames_per_buffer=CHUNK_SIZE)
+                
+                mic_stream = p.open(format=pyaudio.paInt16,
+                                   channels=mic_channels,
+                                   rate=RATE,
+                                   input=True,
+                                   input_device_index=mic_dev["index"],
+                                   frames_per_buffer=CHUNK_SIZE)
+                
+                frames = []
+                start_time = time.time()
+                system_detected = False
+                mic_detected = False
+                
+                while time.time() - start_time < 5:
+                    try:
+                        system_data = system_stream.read(CHUNK_SIZE, exception_on_overflow=False)
+                        mic_data = mic_stream.read(CHUNK_SIZE, exception_on_overflow=False)
+                        
+                        combined_frame = self.combine_frames(system_data, mic_data, system_channels, mic_channels)
+                        frames.append(combined_frame)
+                        
+                        system_volume = sum(abs(sample) for sample in array.array('h', system_data)) / len(array.array('h', system_data))
+                        mic_volume = sum(abs(sample) for sample in array.array('h', mic_data)) / len(array.array('h', mic_data))
+                        
+                        if system_volume > 100:
+                            system_detected = True
+                        if mic_volume > 100:
+                            mic_detected = True
+                        
+                        self.audio_visualizer.update_level(mic_volume)
+                        
+                    except Exception as e:
+                        print(f"Error: {e}")
+                        break
+                
+                system_stream.stop_stream()
+                system_stream.close()
+                mic_stream.stop_stream()
+                mic_stream.close()
+                
+                test_path = "test_dualestereo.wav"
+                with wave.open(test_path, 'wb') as wf:
+                    wf.setnchannels(2)
+                    wf.setsampwidth(pyaudio.PyAudio().get_sample_size(pyaudio.paInt16))
+                    wf.setframerate(RATE)
+                    wf.writeframes(b''.join(frames))
+                
+                result_text = f"✅ Prueba completada\n" \
+                            f"Sistema: {'✓ Detectado' if system_detected else '✗ No detectado'}\n" \
+                            f"Micrófono: {'✓ Detectado' if mic_detected else '✗ No detectado'}\n" \
+                            f"Archivo guardado: {test_path}\n" \
+                            f"Reproduce el archivo para verificar (izquierdo=sistema, derecho=micro)"
+                
+                self.dual_test_result.configure(text=result_text, text_color="#00aa00")
+                self.update()
+                
+            except Exception as e:
+                self.dual_test_result.configure(
+                    text=f"❌ Error en prueba: {str(e)}",
+                    text_color="#aa0000"
+                )
+                self.update()
+    
+    def test_screenshot(self):
+        try:
+            ss_filename = f"prueba_screenshot_{datetime.datetime.now().strftime('%H%M%S')}.png"
+            ss_path = os.path.join(os.getcwd(), ss_filename)
+            ImageGrab.grab().save(ss_path)
+            
+            self.screenshot_test_result.configure(
+                text=f"✅ Captura realizada\nArchivo guardado: {ss_filename}\n" \
+                      f"Verifica el archivo para confirmar que la captura funciona correctamente",
+                text_color="#00aa00"
+            )
+            self.update()
+        except Exception as e:
+            self.screenshot_test_result.configure(
+                text=f"❌ Error en captura: {str(e)}",
+                text_color="#aa0000"
+            )
+            self.update()
+    
+    def show_audio_devices(self):
+        list_audio_devices()
     
     def run(self):
         self.load_devices()
