@@ -1,25 +1,17 @@
 import os
-import json
 import httpx
-from openai import OpenAI # type: ignore
-from dotenv import load_dotenv # type: ignore
+from openai import OpenAI
 
-# Cargar variables de entorno desde un archivo .env si existe
-load_dotenv()
+from ..config.settings import OPENROUTER_API_KEY
 
-# Configuración de OpenRouter
-# Puedes poner tu API KEY aquí directamente o crear un archivo .env con OPENROUTER_API_KEY=tu_clave
-api_key = os.getenv("OPENROUTER_API_KEY", "TU_API_KEY_AQUI")
-
-# Cliente HTTP personalizado para evitar problemas de SSL en redes corporativas
 http_client = httpx.Client(
     timeout=120.0,
-    verify=False  # Desactivar verificación SSL (necesario en algunas redes corporativas)
+    verify=False
 )
 
 client = OpenAI(
   base_url="https://openrouter.ai/api/v1",
-  api_key=api_key,
+  api_key=OPENROUTER_API_KEY,
   http_client=http_client,
 )
 
@@ -48,14 +40,12 @@ def analizar_transcripcion(archivo_md):
     Después de este resumen, el usuario podrá hacerte preguntas adicionales sobre el contenido.
     """
 
-    # Mantener el historial de la conversación
     mensajes = [
         {"role": "system", "content": prompt_sistema},
         {"role": "user", "content": f"Aquí está el contenido de la sesión para analizar:\n\n{contenido}"}
     ]
 
     try:
-        # 1. Análisis inicial
         response = client.chat.completions.create(
             model="anthropic/claude-3.5-sonnet",
             messages=mensajes,
@@ -72,13 +62,11 @@ def analizar_transcripcion(archivo_md):
         print(resultado_inicial)
         print("============================\n")
         
-        # Guardar el resumen inicial
         nombre_analisis = archivo_md.replace(".md", "_analisis.md")
         with open(nombre_analisis, "w", encoding="utf-8") as f:
             f.write(resultado_inicial)
         print(f"Resumen guardado en: {nombre_analisis}")
 
-        # 2. Bucle de Chat interactivo
         print("\n--- Modo Chat Activo ---")
         print("Haz preguntas sobre la sesión (o escribe 'salir' para terminar):")
         
@@ -111,25 +99,21 @@ def analizar_transcripcion(archivo_md):
     except Exception as e:
         print(f"Error al conectar con OpenRouter: {e}")
 
-if __name__ == "__main__":
-    # 1. Buscar todas las carpetas de sesión
+def analizar_sesion():
     carpetas_sesion = [d for d in os.listdir(".") if os.path.isdir(d) and d.startswith("sesion_")]
     
     if not carpetas_sesion:
         print("No se encontraron carpetas de sesión.")
     else:
-        # 2. Seleccionar la sesión más reciente
         ultima_sesion = max(carpetas_sesion, key=os.path.getmtime)
         print(f"\n>>> Sesión detectada: {ultima_sesion}")
         
-        # 3. Buscar todos los archivos Markdown disponibles (en raíz y subcarpetas)
         opciones = []
         
         for root, dirs, files in os.walk(ultima_sesion):
             for f in files:
                 if f.endswith(".md") and "_analisis" not in f:
                     ruta_completa = os.path.join(root, f)
-                    # Etiquetar para que el usuario sepa qué es qué
                     nombre_amigable = "FINAL (Sesión Completa)" if f == "transcripcion.md" and root == ultima_sesion else f"AVANCE: {os.path.basename(root)}"
                     if "avance_" in root or f == "transcripcion.md":
                         opciones.append((nombre_amigable, ruta_completa))

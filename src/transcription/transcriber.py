@@ -1,0 +1,67 @@
+import os
+import datetime
+import assemblyai as aai
+
+from ..config.ssl import configure_ssl
+from ..config.settings import ASSEMBLYAI_API_KEY
+
+configure_ssl()
+
+aai.settings.api_key = ASSEMBLYAI_API_KEY
+
+def transcribe_audio(file_path, screenshots=None, output_folder=None):
+    print(f"\n[AI] Procesando transcripción para: {os.path.basename(file_path)}...")
+    
+    config = aai.TranscriptionConfig(
+        speaker_labels=True,
+        format_text=True,
+        punctuate=True,
+        language_code="es"
+    )
+    config.speech_models = ["universal"]
+    transcriber = aai.Transcriber(config=config)
+    
+    try:
+        transcript = transcriber.transcribe(file_path)
+        if transcript.status == aai.TranscriptStatus.error:
+            print(f"Error en transcripción: {transcript.error}")
+            return
+
+        md_filename = os.path.join(output_folder or os.path.dirname(file_path), "transcripcion.md")
+        
+        with open(md_filename, "w", encoding="utf-8") as f:
+            f.write(f"# Transcripción de Avance - {datetime.datetime.now().strftime('%H:%M:%S')}\n\n")
+            
+            ss_list = sorted(screenshots or [], key=lambda x: x[0])
+            ss_index = 0
+            
+            if transcript.utterances:
+                for u in transcript.utterances:
+                    timestamp_str = f"[{int(u.start/1000/60):02d}:{int(u.start/1000%60):02d}]"
+                    f.write(f"### {timestamp_str} Speaker {u.speaker}\n")
+                    
+                    words_text = []
+                    for word in u.words:
+                        while ss_index < len(ss_list) and ss_list[ss_index][0] <= word.start:
+                            if words_text:
+                                f.write(" ".join(words_text) + "\n")
+                                words_text = []
+                            ms_time, ss_name = ss_list[ss_index]
+                            f.write(f"\n![Captura en {ms_time/1000:.1f}s]({ss_name})\n\n")
+                            ss_index += 1
+                        words_text.append(word.text)
+                    
+                    if words_text:
+                        f.write(" ".join(words_text) + "\n\n")
+            else:
+                f.write(transcript.text + "\n\n")
+
+            while ss_index < len(ss_list):
+                ms_time, ss_name = ss_list[ss_index]
+                f.write(f"![Captura final en {ms_time/1000:.1f}s]({ss_name})\n\n")
+                ss_index += 1
+                
+        print(f"[AI] Carpeta de avance lista: {os.path.dirname(md_filename)}")
+                    
+    except Exception as e:
+        print(f"Error en el proceso de IA: {e}")
