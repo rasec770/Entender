@@ -93,10 +93,28 @@ def handle_submenu():
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        if sys.argv[1] == "--test":
+        if sys.argv[1] == "--gui":
+            from src.ui.gui import launch_gui
+            launch_gui()
+            sys.exit(0)
+        elif sys.argv[1] == "--test":
             print("=== MODO DE PRUEBA ===")
             test_microphone()
             test_dual_channels()
+            sys.exit(0)
+        elif sys.argv[1] == "--devices":
+            list_audio_devices()
+            sys.exit(0)
+        elif sys.argv[1] == "--select-mic":
+            mic_dev = select_microphone()
+            if mic_dev:
+                print(f"\nMicrófono seleccionado: {mic_dev['name']} (ID: {mic_dev['index']})")
+            sys.exit(0)
+        elif sys.argv[1] == "--visualize":
+            visualize_wave_realtime()
+            sys.exit(0)
+        elif sys.argv[1] == "--analyze":
+            analizar_sesion()
             sys.exit(0)
         elif sys.argv[1] == "--devices":
             list_audio_devices()
