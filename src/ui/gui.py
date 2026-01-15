@@ -30,6 +30,7 @@ class EntenderGUI(ctk.CTk):
         self.streams = []
         self.create_widgets()
         self.load_sessions()
+        self.bind_keyboard_shortcuts()
     
     def setup_window(self):
         self.title("ENTENDER - Sistema de Grabación")
@@ -165,13 +166,14 @@ class EntenderGUI(ctk.CTk):
         
         instructions = ctk.CTkLabel(
             instructions_frame,
-            text="Instrucciones:\n"
-                  "• Usa 'P' para capturar pantalla (durante grabación)\n"
-                  "• Usa 'Ctrl+E' para extraer avance actual\n"
-                  "• Usa 'Ctrl+Q' para detener grabación\n\n"
+            text="⌨️ Atajos de Teclado (durante grabación):\n\n"
+                  "• P: Capturar pantalla\n"
+                  "• Ctrl+E: Extraer avance actual (nueva subcarpeta)\n"
+                  "• Ctrl+Q: Detener grabación\n\n"
                   "La grabación captura:\n"
                   "• Audio del sistema (canal izquierdo)\n"
-                  "• Audio del micrófono (canal derecho)",
+                  "• Audio del micrófono (canal derecho)\n\n"
+                  "💡 También puedes usar los botones del sidebar",
             font=("Arial", 12),
             anchor="w",
             justify="left"
@@ -737,10 +739,66 @@ class EntenderGUI(ctk.CTk):
     def show_audio_devices(self):
         list_audio_devices()
     
+    def bind_keyboard_shortcuts(self):
+        self.bind('<p>', lambda e: self.on_key_p(e))
+        self.bind('<P>', lambda e: self.on_key_p(e))
+        self.bind('<Control-e>', lambda e: self.on_ctrl_e(e))
+        self.bind('<Control-E>', lambda e: self.on_ctrl_e(e))
+        self.bind('<Control-q>', lambda e: self.on_ctrl_q(e))
+        self.bind('<Control-Q>', lambda e: self.on_ctrl_q(e))
+    
+    def on_key_p(self, event):
+        if self.recording:
+            self.take_screenshot()
+    
+    def on_ctrl_e(self, event):
+        if self.recording and self.frames:
+            self.extract_snapshot()
+    
+    def on_ctrl_q(self, event):
+        if self.recording:
+            self.stop_recording()
+    
+    def extract_snapshot(self):
+        if not self.frames:
+            return
+        
+        import shutil
+        import threading
+        
+        current_frames = list(self.frames)
+        current_ss = list(self.screenshots_log)
+        timestamp = datetime.datetime.now().strftime("%H%M%S")
+        subfolder = os.path.join(self.folder, f"avance_{timestamp}")
+        os.makedirs(subfolder, exist_ok=True)
+        
+        print(f"\n[EXTRAER] Creando snapshot en: {subfolder}")
+        
+        def process_task():
+            import wave
+            
+            audio_path = os.path.join(subfolder, "audio_avance.wav")
+            with wave.open(audio_path, 'wb') as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(pyaudio.PyAudio().get_sample_size(pyaudio.paInt16))
+                wf.setframerate(self.RATE)
+                wf.writeframes(b''.join(current_frames))
+            
+            for _, ss_name in current_ss:
+                src = os.path.join(self.folder, ss_name)
+                dst = os.path.join(subfolder, ss_name)
+                if os.path.exists(src): 
+                    shutil.copy2(src, dst)
+            
+            from ..transcription.transcriber import transcribe_audio
+            transcribe_audio(audio_path, current_ss, output_folder=subfolder)
+        
+        threading.Thread(target=process_task, daemon=True).start()
+    
     def run(self):
         self.load_devices()
         self.mainloop()
-
+ 
 
 def launch_gui():
     app = EntenderGUI()
