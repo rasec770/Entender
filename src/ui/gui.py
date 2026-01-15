@@ -186,7 +186,7 @@ class EntenderGUI(ctk.CTk):
         self.session_list.pack(fill="both", expand=True, padx=10, pady=10)
     
     def create_tests_tab(self):
-        tests_frame = ctk.CTkScrollableFrame(self.tab_tests, label="Pruebas de Dispositivos")
+        tests_frame = ctk.CTkScrollableFrame(self.tab_tests, label_text="Pruebas de Dispositivos")
         tests_frame.pack(fill="both", expand=True, padx=10, pady=10)
         
         mic_test_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
