@@ -4,8 +4,8 @@ import time
 import datetime
 import array
 
-import customtkinter as ctk
-import pyaudiowpatch as pyaudio
+import customtkinter as ctk #type: ignore
+import pyaudiowpatch as pyaudio #type: ignore
 from PIL import ImageGrab
 
 from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList
@@ -612,7 +612,19 @@ class EntenderGUI(ctk.CTk):
             elapsed_ms = int((len(self.frames) * CHUNK_SIZE / self.RATE) * 1000)
             ss_filename = f"captura_{self.screenshot_counter}_{datetime.datetime.now().strftime('%H%M%S')}.png"
             ss_path = os.path.join(self.folder, ss_filename)
-            ImageGrab.grab().save(ss_path)
+            
+            # Minimizar la ventana temporalmente para capturar lo que está detrás
+            self.iconify()
+            self.update()
+            time.sleep(0.15)  # Esperar a que Windows actualice la pantalla
+            
+            # Capturar toda la pantalla
+            ImageGrab.grab(all_screens=True).save(ss_path)
+            
+            # Restaurar la ventana
+            self.deiconify()
+            self.update()
+            
             self.screenshots_log.append((elapsed_ms, ss_filename))
             self.screenshot_counter += 1
             
@@ -620,6 +632,8 @@ class EntenderGUI(ctk.CTk):
             print(f"\n[P] Captura {self.screenshot_counter - 1} guardada ({elapsed_ms/1000:.1f}s)")
         except Exception as e:
             print(f"\nError en captura: {e}")
+            # Asegurar que la ventana se restaure en caso de error
+            self.deiconify()
     
     def update_time_label(self):
         # Mantenido por compatibilidad pero la lógica real ahora está en update_gui_visuals
@@ -842,7 +856,18 @@ class EntenderGUI(ctk.CTk):
         try:
             ss_filename = f"prueba_screenshot_{datetime.datetime.now().strftime('%H%M%S')}.png"
             ss_path = os.path.join(os.getcwd(), ss_filename)
-            ImageGrab.grab().save(ss_path)
+            
+            # Minimizar la ventana temporalmente para capturar lo que está detrás
+            self.iconify()
+            self.update()
+            time.sleep(0.15)  # Esperar a que Windows actualice la pantalla
+            
+            # Capturar toda la pantalla (incluyendo todos los monitores)
+            ImageGrab.grab(all_screens=True).save(ss_path)
+            
+            # Restaurar la ventana
+            self.deiconify()
+            self.update()
             
             self.screenshot_test_result.configure(
                 text=f"✅ Captura realizada\nArchivo guardado: {ss_filename}\n" \
@@ -856,6 +881,8 @@ class EntenderGUI(ctk.CTk):
                 text_color="#aa0000"
             )
             self.update()
+            # Asegurar que la ventana se restaure en caso de error
+            self.deiconify()
     
     def show_audio_devices(self):
         list_audio_devices()

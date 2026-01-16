@@ -2,10 +2,10 @@ import wave
 import os
 import datetime
 import time
-import keyboard
+import keyboard #type: ignore
 import threading
 import shutil
-import pyaudiowpatch as pyaudio
+import pyaudiowpatch as pyaudio #type: ignore
 import array
 from PIL import ImageGrab
 
@@ -33,7 +33,8 @@ def record_dual_audio(main_folder, selected_mic=None):
             elapsed_ms = int((len(frames) * CHUNK_SIZE / RATE) * 1000)
             ss_filename = f"captura_{screenshot_counter}_{datetime.datetime.now().strftime('%H%M%S')}.png"
             ss_path = os.path.join(main_folder, ss_filename)
-            ImageGrab.grab().save(ss_path)
+            # Capturar toda la pantalla (incluyendo todos los monitores)
+            ImageGrab.grab(all_screens=True).save(ss_path)
             screenshots_log.append((elapsed_ms, ss_filename))
             print(f"\n[P] Captura {screenshot_counter} guardada ({elapsed_ms/1000:.1f}s)")
             screenshot_counter += 1
@@ -108,12 +109,12 @@ def record_dual_audio(main_folder, selected_mic=None):
                                input_device_index=mic_dev["index"], 
                                frames_per_buffer=CHUNK_SIZE)
 
-            print(f"\n>>> SISTEMA ACTIVO (Grabación Dual)")
+            print(f"\n>>> SISTEMA ACTIVO (Grabaciรณn Dual)")
             print(f" - 'P': Capturar pantalla")
             print(f" - 'Ctrl + E': Extraer avance actual (Nueva carpeta)")
-            print(f" - 'Ctrl + Q': Terminar sesión y guardar total\n")
+            print(f" - 'Ctrl + Q': Terminar sesiรณn y guardar total\n")
             print(f" - Canal Izquierdo (Mono Mix): Sistema")
-            print(f" - Canal Derecho (Mono Mix): Micrófono\n")
+            print(f" - Canal Derecho (Mono Mix): Micrรณfono\n")
 
             while not keyboard.is_pressed('ctrl+q'):
                 try:
@@ -125,7 +126,7 @@ def record_dual_audio(main_folder, selected_mic=None):
                     print(f"Error leyendo streams: {e}")
                     break
 
-            print("\nFinalizando grabación total...")
+            print("\nFinalizando grabaciรณn total...")
             system_stream.stop_stream()
             system_stream.close()
             mic_stream.stop_stream()
@@ -152,10 +153,10 @@ def test_microphone():
             wasapi_info = p.get_host_api_info_by_type(pyaudio.paWASAPI)
             mic_dev = p.get_device_info_by_index(wasapi_info["defaultInputDevice"])
             
-            print(f"\n=== PRUEBA DE MICRÓFONO ===")
+            print(f"\n=== PRUEBA DE MICRร�FONO ===")
             print(f"Dispositivo: {mic_dev['name']}")
             print(f"Ganancia aplicada: {MIC_GAIN}x")
-            print("Habla al micrófono durante 3 segundos...")
+            print("Habla al micrรณfono durante 3 segundos...")
             
             mic_channels = int(mic_dev['maxInputChannels'])
             stream = p.open(format=pyaudio.paInt16,
@@ -179,7 +180,7 @@ def test_microphone():
                 frames.append(samples.tobytes())
                 volume = sum(abs(sample) for sample in samples) / len(samples)
                 if volume > 100:
-                    print("♪", end='', flush=True)
+                    print("โ�ช", end='', flush=True)
             
             stream.stop_stream()
             stream.close()
@@ -192,10 +193,10 @@ def test_microphone():
                 wf.writeframes(b''.join(frames))
             
             print(f"\n\nPrueba guardada en: {test_path}")
-            print("Reproduce el archivo para verificar el micrófono.")
+            print("Reproduce el archivo para verificar el micrรณfono.")
             
         except Exception as e:
-            print(f"Error en prueba de micrófono: {e}")
+            print(f"Error en prueba de micrรณfono: {e}")
 
 def test_dual_channels():
     with pyaudio.PyAudio() as p:
@@ -217,9 +218,9 @@ def test_dual_channels():
             
             print(f"\n=== PRUEBA DE CANALES DUALES ===")
             print(f"Sistema: {system_dev['name']}")
-            print(f"Micrófono: {mic_dev['name']}")
-            print("Reproduce audio y habla al micrófono durante 5 segundos...")
-            print("S = sonido del sistema, M = sonido del micrófono")
+            print(f"Micrรณfono: {mic_dev['name']}")
+            print("Reproduce audio y habla al micrรณfono durante 5 segundos...")
+            print("S = sonido del sistema, M = sonido del micrรณfono")
             
             system_stream = p.open(format=pyaudio.paInt16,
                                    channels=system_channels,
