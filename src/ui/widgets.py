@@ -5,134 +5,137 @@ from ..audio.visualizer import get_amplitude_bar as get_ascii_bar
 
 
 class AudioVisualizer(ctk.CTkFrame):
-    def __init__(self, master, width=400, height=100, **kwargs):
+    def __init__(self, master, width=200, height=100, **kwargs):
         super().__init__(master, width=width, height=height, **kwargs)
         self.width = width
         self.height = height
-        self.levels = [0] * 50
+        self.output_level = 0
         self.create_widgets()
-    
+
     def create_widgets(self):
         self.canvas = ctk.CTkCanvas(
             self, 
             width=self.width, 
             height=self.height,
-            highlightthickness=0
+            highlightthickness=0,
+            bg="#2b2b2b"
         )
         self.canvas.pack(fill="both", expand=True)
-        
-        self.label = ctk.CTkLabel(self, text="Nivel de Audio", font=("Arial", 12))
-        self.label.place(relx=0.5, rely=0.05, anchor="center")
-        
-        self.value_label = ctk.CTkLabel(self, text="0", font=("Arial", 24, "bold"))
-        self.value_label.place(relx=0.5, rely=0.5, anchor="center")
-        
-        self.draw_bar(0)
-    
+
     def draw_bar(self, level):
-        normalized = min(level / 32767.0, 1.0)
-        bar_width = int(normalized * (self.width - 40))
-        
-        color = "#00ff00"
-        if normalized > 0.3:
-            color = "#ffff00"
-        if normalized > 0.7:
-            color = "#ff0000"
-        
         self.canvas.delete("all")
         
-        x_offset = 20
-        self.canvas.create_rectangle(
-            x_offset, self.height * 0.3,
-            x_offset + bar_width, self.height * 0.7,
-            fill=color, outline=""
+        # Calculate normalized level (0.0 to 1.0)
+        normalized = min(level / 32767.0, 1.0)
+        
+        # Constants for segmented display
+        num_segments = 20
+        segment_gap = 2
+        total_width = self.width - 20 # Padding
+        segment_width = (total_width - (num_segments - 1) * segment_gap) / num_segments
+        
+        # Determine number of active segments
+        active_segments = int(normalized * num_segments)
+        
+        start_x = 10
+        y_top = self.height * 0.3
+        y_bottom = self.height * 0.7
+        
+        for i in range(num_segments):
+            x0 = start_x + i * (segment_width + segment_gap)
+            x1 = x0 + segment_width
+            
+            # Determine color based on index
+            if i < num_segments * 0.6:
+                color = "#00cc00" # Green
+                off_color = "#003300"
+            elif i < num_segments * 0.8:
+                color = "#cccc00" # Yellow
+                off_color = "#333300"
+            else:
+                color = "#cc0000" # Red
+                off_color = "#330000"
+            
+            fill_color = color if i < active_segments else off_color
+            
+            self.canvas.create_rectangle(
+                x0, y_top, x1, y_bottom,
+                fill=fill_color, outline=""
+            )
+            
+        # Draw value text
+        self.canvas.create_text(
+            self.width / 2, 
+            self.height * 0.85, 
+            text=f"{int(normalized * 100)}%", 
+            fill="#aaaaaa", 
+            font=("Consolas", 10)
         )
-        
-        self.canvas.create_rectangle(
-            x_offset, self.height * 0.3,
-            x_offset + (self.width - 40), self.height * 0.7,
-            outline="#444444", width=2
-        )
-        
-        self.label = ctk.CTkLabel(self, text="Nivel de Audio", font=("Arial", 12))
-        self.label.place(relx=0.5, rely=0.05, anchor="center")
-        
-        self.value_label = ctk.CTkLabel(self, text=f"{int(level)}", font=("Arial", 24, "bold"))
-        self.value_label.place(relx=0.5, rely=0.5, anchor="center")
-    
+
     def update_level(self, level):
         self.draw_bar(level)
-        self.value_label.configure(text=f"{int(level)}")
 
 
 class StatusIndicator(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(master, fg_color="transparent", **kwargs)
         self.status = "idle"
         self.create_widgets()
     
     def create_widgets(self):
-        self.indicator = ctk.CTkLabel(
-            self, 
-            text="●", 
-            font=("Arial", 40),
-            text_color="#666666"
+        self.badge = ctk.CTkButton(
+            self,
+            text="● LISTO",
+            font=("Arial", 12, "bold"),
+            fg_color="#333333",
+            text_color="#aaaaaa",
+            hover=False,
+            height=28,
+            corner_radius=14,
+            state="disabled"
         )
-        self.indicator.pack(pady=10)
-        
-        self.label = ctk.CTkLabel(
-            self, 
-            text="Inactivo", 
-            font=("Arial", 14)
-        )
-        self.label.pack(pady=5)
-    
+        self.badge.pack(fill="x", padx=10)
+
     def set_status(self, status):
         self.status = status
         
         if status == "idle":
-            self.indicator.configure(text_color="#666666")
-            self.label.configure(text="Inactivo")
+            self.badge.configure(text="● INACTIVO", fg_color="#333333", text_color="#aaaaaa")
         elif status == "recording":
-            self.indicator.configure(text_color="#ff0000")
-            self.label.configure(text="Grabando")
+            self.badge.configure(text="● GRABANDO", fg_color="#aa0000", text_color="#ffffff")
         elif status == "processing":
-            self.indicator.configure(text_color="#ffaa00")
-            self.label.configure(text="Procesando")
+            self.badge.configure(text="● PROCESANDO", fg_color="#d35400", text_color="#ffffff")
         elif status == "ready":
-            self.indicator.configure(text_color="#00ff00")
-            self.label.configure(text="Listo")
+            self.badge.configure(text="● EN ESPERA", fg_color="#27ae60", text_color="#ffffff")
 
 
 class DeviceSelector(ctk.CTkFrame):
     def __init__(self, master, device_type="input", on_change=None, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(master, fg_color="transparent", **kwargs)
         self.device_type = device_type
         self.on_change = on_change
         self.devices = []
         self.create_widgets()
     
     def create_widgets(self):
-        title = "Dispositivo de Entrada" if self.device_type == "input" else "Dispositivo de Salida"
+        icon = "🎤" if self.device_type == "input" else "🔊"
+        title = "Entrada (Mic)" if self.device_type == "input" else "Salida (Sistema)"
         
-        self.label = ctk.CTkLabel(self, text=title, font=("Arial", 14, "bold"))
-        self.label.pack(pady=(10, 5), padx=10)
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", pady=(0, 5))
+        
+        ctk.CTkLabel(header, text=icon, font=("Arial", 16)).pack(side="left", padx=(5, 5))
+        ctk.CTkLabel(header, text=title, font=("Arial", 12, "bold"), text_color="#bbbbbb").pack(side="left")
         
         self.combobox = ctk.CTkComboBox(
             self, 
             values=[],
             command=self.on_device_change,
-            state="readonly"
+            state="readonly",
+            height=30,
+            font=("Arial", 11)
         )
-        self.combobox.pack(pady=5, padx=10, fill="x")
-        
-        self.refresh_btn = ctk.CTkButton(
-            self,
-            text="🔄 Actualizar",
-            command=self.refresh_devices,
-            width=100
-        )
-        self.refresh_btn.pack(pady=10)
+        self.combobox.pack(pady=0, padx=5, fill="x")
     
     def set_devices(self, devices, selected=None):
         self.devices = devices
@@ -142,10 +145,10 @@ class DeviceSelector(ctk.CTkFrame):
         if selected:
             for i, dev in enumerate(devices):
                 if dev['index'] == selected['index']:
-                    self.combobox.set(i)
+                    self.combobox.set(device_names[i])
                     break
         elif device_names:
-            self.combobox.set(0)
+            self.combobox.set(device_names[0])
     
     def get_selected_device(self):
         if self.devices and self.combobox.get():
@@ -158,10 +161,6 @@ class DeviceSelector(ctk.CTkFrame):
     def on_device_change(self, choice):
         if self.on_change:
             self.on_change(self.get_selected_device())
-    
-    def refresh_devices(self):
-        if self.on_change:
-            self.on_change(None, refresh=True)
 
 
 class SessionList(ctk.CTkScrollableFrame):
@@ -176,9 +175,10 @@ class SessionList(ctk.CTkScrollableFrame):
         self.empty_label = ctk.CTkLabel(
             self,
             text="No hay sesiones grabadas",
-            text_color="#888888"
+            text_color="#666666",
+            font=("Arial", 14)
         )
-        self.empty_label.pack(pady=20)
+        self.empty_label.pack(pady=40)
     
     def set_sessions(self, sessions):
         self.sessions = sessions
@@ -192,44 +192,59 @@ class SessionList(ctk.CTkScrollableFrame):
             self.empty_label = ctk.CTkLabel(
                 self,
                 text="No hay sesiones grabadas",
-                text_color="#888888"
+                text_color="#666666",
+                font=("Arial", 14)
             )
-            self.empty_label.pack(pady=20)
+            self.empty_label.pack(pady=40)
             return
         
         for session in self.sessions:
             self.create_session_item(session)
     
     def create_session_item(self, session):
-        frame = ctk.CTkFrame(self, fg_color="transparent")
+        # Card style
+        frame = ctk.CTkFrame(self, fg_color="#2b2b2b", corner_radius=8, border_width=1, border_color="#333333")
         frame.pack(fill="x", pady=5, padx=5)
         
-        name_label = ctk.CTkLabel(
-            frame,
-            text=session['name'],
-            font=("Arial", 12, "bold"),
-            anchor="w"
-        )
-        name_label.pack(fill="x", pady=2)
+        # Content frame
+        content = ctk.CTkFrame(frame, fg_color="transparent")
+        content.pack(fill="x", padx=10, pady=10)
         
-        info_label = ctk.CTkLabel(
-            frame,
-            text=f"📁 {session['path']} | 🕒 {session['time']}",
-            font=("Arial", 10),
-            text_color="#888888",
-            anchor="w"
-        )
-        info_label.pack(fill="x", pady=2)
+        # Header (Name)
+        header = ctk.CTkFrame(content, fg_color="transparent")
+        header.pack(fill="x")
         
-        select_btn = ctk.CTkButton(
+        ctk.CTkLabel(
+            header,
+            text="📁 " + session['name'],
+            font=("Arial", 13, "bold"),
+            text_color="#eeeeee"
+        ).pack(side="left")
+        
+        # Details
+        details = ctk.CTkFrame(content, fg_color="transparent")
+        details.pack(fill="x", pady=(5, 0))
+        
+        ctk.CTkLabel(
+            details,
+            text=session['time'],
+            font=("Consolas", 11),
+            text_color="#888888"
+        ).pack(side="left")
+        
+        # Action button
+        btn = ctk.CTkButton(
             frame,
-            text="Seleccionar",
+            text="Abrir / Gestionar",
+            height=24,
             width=100,
-            height=30,
+            fg_color="#444444",
+            hover_color="#555555",
+            font=("Arial", 11),
             command=lambda s=session: self.select_session(s)
         )
-        select_btn.pack(pady=5, anchor="e")
-    
+        btn.pack(side="right", padx=10, pady=(0, 10))
+
     def select_session(self, session):
         self.selected_session = session
         if self.on_select:

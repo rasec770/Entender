@@ -36,92 +36,128 @@ class EntenderGUI(ctk.CTk):
     
     def setup_window(self):
         self.title("ENTENDER - Sistema de Grabación")
-        self.geometry("1000x700")
-        self.minsize(800, 600)
+        self.geometry("1100x800")
+        self.minsize(900, 700)
     
     def setup_theme(self):
         ctk.set_appearance_mode("dark")
-        ctk.set_default_color_theme("blue")
+        ctk.set_default_color_theme("dark-blue")
     
     def create_widgets(self):
         self.create_sidebar()
         self.create_main_content()
     
     def create_sidebar(self):
-        self.sidebar = ctk.CTkFrame(self, width=250)
-        self.sidebar.pack(side="left", fill="y", padx=10, pady=10)
+        # Sidebar with distinct background
+        self.sidebar = ctk.CTkFrame(self, width=280, fg_color="#1a1a1a", corner_radius=0)
+        self.sidebar.pack(side="left", fill="y")
         
-        title = ctk.CTkLabel(
-            self.sidebar,
+        # Branding / Title
+        title_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        title_frame.pack(pady=(30, 20), padx=20, fill="x")
+        
+        ctk.CTkLabel(
+            title_frame,
             text="🎙️ ENTENDER",
-            font=("Arial", 24, "bold")
-        )
-        title.pack(pady=(20, 30))
+            font=("Roboto", 28, "bold"),
+            text_color="#ffffff"
+        ).pack(anchor="center")
         
+        ctk.CTkLabel(
+            title_frame,
+            text="Sistema de Grabación Pro",
+            font=("Arial", 12),
+            text_color="#666666"
+        ).pack(anchor="center")
+        
+        # Status Indicator
         self.status_indicator = StatusIndicator(self.sidebar)
-        self.status_indicator.pack(pady=20, fill="x", padx=10)
+        self.status_indicator.pack(pady=10, fill="x", padx=15)
         
-        self.audio_visualizer = AudioVisualizer(self.sidebar, width=200, height=120)
-        self.audio_visualizer.pack(pady=20, fill="x", padx=10)
+        # Audio Visualizer (Smaller, integrated)
+        vis_frame = ctk.CTkFrame(self.sidebar, fg_color="#2b2b2b", corner_radius=10)
+        vis_frame.pack(pady=15, padx=15, fill="x")
         
+        ctk.CTkLabel(vis_frame, text="Monitor de Audio", font=("Arial", 10, "bold"), text_color="#888888").pack(pady=(5,0))
+        self.audio_visualizer = AudioVisualizer(vis_frame, width=220, height=80)
+        self.audio_visualizer.pack(pady=5, padx=10, fill="x")
+        
+        # Device Selection
         devices_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        devices_frame.pack(pady=20, fill="x", padx=10)
+        devices_frame.pack(pady=10, fill="x", padx=15)
         
         self.mic_selector = DeviceSelector(
             devices_frame,
             device_type="input",
             on_change=self.on_device_change
         )
-        self.mic_selector.pack(fill="x", pady=10)
+        self.mic_selector.pack(fill="x")
         
-        controls_frame = ctk.CTkFrame(self.sidebar)
-        controls_frame.pack(pady=20, fill="x", padx=10)
+        # Divider
+        ctk.CTkFrame(self.sidebar, height=2, fg_color="#333333").pack(fill="x", padx=20, pady=20)
+        
+        # Controls
+        controls_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        controls_frame.pack(pady=0, fill="x", padx=15)
         
         self.start_btn = ctk.CTkButton(
             controls_frame,
-            text="▶ Grabar",
+            text="▶ INICIAR GRABACIÓN",
+            font=("Arial", 13, "bold"),
             fg_color="#00aa00",
-            hover_color="#00ff00",
-            height=50,
+            hover_color="#00cc00",
+            height=45,
             command=self.start_recording
         )
-        self.start_btn.pack(pady=10, fill="x", padx=10)
+        self.start_btn.pack(pady=8, fill="x")
         
         self.stop_btn = ctk.CTkButton(
             controls_frame,
-            text="⏹ Detener",
+            text="⏹ DETENER",
+            font=("Arial", 13, "bold"),
             fg_color="#aa0000",
-            hover_color="#ff0000",
-            height=50,
+            hover_color="#cc0000",
+            height=45,
             command=self.stop_recording,
             state="disabled"
         )
-        self.stop_btn.pack(pady=10, fill="x", padx=10)
+        self.stop_btn.pack(pady=8, fill="x")
         
         self.screenshot_btn = ctk.CTkButton(
             controls_frame,
-            text="📸 Capturar Pantalla",
-            height=40,
+            text="📸 CAPTURA RÁPIDA (P)",
+            fg_color="#444444",
+            hover_color="#555555",
+            height=35,
             command=self.take_screenshot,
             state="disabled"
         )
-        self.screenshot_btn.pack(pady=10, fill="x", padx=10)
+        self.screenshot_btn.pack(pady=8, fill="x")
+        
+        # Bottom tools (pushed to bottom)
+        bottom_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        bottom_frame.pack(side="bottom", fill="x", padx=15, pady=20)
         
         self.refresh_btn = ctk.CTkButton(
-            controls_frame,
-            text="🔄 Actualizar Dispositivos",
-            height=40,
+            bottom_frame,
+            text="Actualizar Disp.",
+            fg_color="transparent",
+            border_width=1,
+            text_color="#aaaaaa",
+            height=30,
             command=self.refresh_devices
         )
-        self.refresh_btn.pack(pady=10, fill="x", padx=10)
+        self.refresh_btn.pack(pady=5, fill="x")
         
         self.analyze_btn = ctk.CTkButton(
-            controls_frame,
-            text="🤖 Analizar Última Sesión",
-            height=40,
+            bottom_frame,
+            text="Analizar Sesión",
+            fg_color="#2c3e50",
+            hover_color="#34495e",
+            height=30,
             command=self.analyze_session
         )
-        self.analyze_btn.pack(pady=10, fill="x", padx=10)
+        self.analyze_btn.pack(pady=5, fill="x")
     
     def create_main_content(self):
         self.main_content = ctk.CTkFrame(self)
@@ -139,48 +175,100 @@ class EntenderGUI(ctk.CTk):
         self.create_tests_tab()
     
     def create_recording_tab(self):
-        info_frame = ctk.CTkFrame(self.tab_recording)
-        info_frame.pack(fill="x", padx=20, pady=20)
+        # Main container with centering
+        self.recording_content = ctk.CTkFrame(self.tab_recording, fg_color="transparent")
+        self.recording_content.pack(expand=True, fill="both", padx=40, pady=20)
         
-        self.session_info_label = ctk.CTkLabel(
-            info_frame,
-            text="No hay sesión activa",
-            font=("Arial", 14, "bold")
-        )
-        self.session_info_label.pack(pady=10)
+        # 1. Timer Display (Huge)
+        self.timer_frame = ctk.CTkFrame(self.recording_content, fg_color="#222222", corner_radius=20)
+        self.timer_frame.pack(fill="x", pady=(20, 30))
         
         self.time_label = ctk.CTkLabel(
-            info_frame,
-            text="Tiempo: 00:00:00",
-            font=("Arial", 18)
+            self.timer_frame,
+            text="00:00:00",
+            font=("Consolas", 80, "bold"),
+            text_color="#00aa00"
         )
-        self.time_label.pack(pady=5)
+        self.time_label.pack(pady=(30, 10))
+        
+        self.session_info_label = ctk.CTkLabel(
+            self.timer_frame,
+            text="Listo para grabar",
+            font=("Arial", 16),
+            text_color="#888888"
+        )
+        self.session_info_label.pack(pady=(0, 30))
+
+        # 2. Stats / Dashboard
+        stats_frame = ctk.CTkFrame(self.recording_content, fg_color="transparent")
+        stats_frame.pack(fill="x", pady=10)
+        
+        # Screenshot Counter
+        self.stats_box = ctk.CTkFrame(stats_frame, fg_color="#333333", corner_radius=10)
+        self.stats_box.pack(side="left", fill="both", expand=True, padx=(0, 10))
+        
+        ctk.CTkLabel(
+            self.stats_box, 
+            text="📸 CAPTURAS", 
+            font=("Arial", 10, "bold"), 
+            text_color="#aaaaaa"
+        ).pack(pady=(10, 5))
         
         self.screenshot_label = ctk.CTkLabel(
-            info_frame,
-            text="Capturas: 0",
-            font=("Arial", 14)
+            self.stats_box,
+            text="0",
+            font=("Arial", 30, "bold"),
+            text_color="#ffffff"
         )
-        self.screenshot_label.pack(pady=5)
+        self.screenshot_label.pack(pady=(0, 15))
+
+        # Status / Mode
+        self.mode_box = ctk.CTkFrame(stats_frame, fg_color="#333333", corner_radius=10)
+        self.mode_box.pack(side="right", fill="both", expand=True, padx=(10, 0))
         
-        instructions_frame = ctk.CTkFrame(self.tab_recording, fg_color="transparent")
-        instructions_frame.pack(fill="x", padx=20, pady=10)
+        ctk.CTkLabel(
+            self.mode_box, 
+            text="MODO AUDIO", 
+            font=("Arial", 10, "bold"), 
+            text_color="#aaaaaa"
+        ).pack(pady=(10, 5))
         
-        instructions = ctk.CTkLabel(
-            instructions_frame,
-            text="⌨️ Atajos de Teclado (durante grabación):\n\n"
-                  "• P: Capturar pantalla\n"
-                  "• Ctrl+E: Extraer avance actual (nueva subcarpeta)\n"
-                  "• Ctrl+Q: Detener grabación\n\n"
-                  "La grabación captura:\n"
-                  "• Audio del sistema (canal izquierdo)\n"
-                  "• Audio del micrófono (canal derecho)\n\n"
-                  "💡 También puedes usar los botones del sidebar",
-            font=("Arial", 12),
-            anchor="w",
-            justify="left"
+        ctk.CTkLabel(
+            self.mode_box,
+            text="DUAL (Sys+Mic)",
+            font=("Arial", 18, "bold"),
+            text_color="#00aaee"
+        ).pack(pady=(5, 15))
+
+        # 3. Quick Actions / Shortcuts
+        actions_label = ctk.CTkLabel(
+            self.recording_content, 
+            text="ATAJOS RÁPIDOS", 
+            font=("Arial", 12, "bold"), 
+            text_color="#666666",
+            anchor="w"
         )
-        instructions.pack(fill="x", pady=10)
+        actions_label.pack(fill="x", pady=(30, 10))
+        
+        actions_frame = ctk.CTkFrame(self.recording_content, fg_color="transparent")
+        actions_frame.pack(fill="x")
+
+        def create_action_card(parent, key, label, command, color="#444444"):
+            card = ctk.CTkButton(
+                parent,
+                text=f"{key}\n{label}",
+                font=("Arial", 12),
+                fg_color=color,
+                hover_color="#555555",
+                height=60,
+                command=command
+            )
+            card.pack(side="left", fill="x", expand=True, padx=5)
+
+        create_action_card(actions_frame, "P", "Capturar", self.take_screenshot)
+        create_action_card(actions_frame, "Ctrl+E", "Extraer", 
+                          lambda: self.extract_snapshot() if self.recording else None)
+        create_action_card(actions_frame, "Ctrl+Q", "Detener", self.stop_recording, color="#aa3333")
     
     def create_sessions_tab(self):
         self.session_list = SessionList(
@@ -381,7 +469,8 @@ class EntenderGUI(ctk.CTk):
         self.stop_btn.configure(state="normal")
         self.screenshot_btn.configure(state="normal")
         
-        self.session_info_label.configure(text=f"Sesión: {self.folder}")
+        self.session_info_label.configure(text=f"Sesión Activa: {os.path.basename(self.folder)}")
+        self.screenshot_label.configure(text="0")
         self.update_time_label()
         
         self.recording_thread = threading.Thread(target=self.recording_loop, daemon=True)
@@ -527,7 +616,7 @@ class EntenderGUI(ctk.CTk):
             self.screenshots_log.append((elapsed_ms, ss_filename))
             self.screenshot_counter += 1
             
-            self.screenshot_label.configure(text=f"Capturas: {self.screenshot_counter - 1}")
+            self.screenshot_label.configure(text=str(self.screenshot_counter - 1))
             print(f"\n[P] Captura {self.screenshot_counter - 1} guardada ({elapsed_ms/1000:.1f}s)")
         except Exception as e:
             print(f"\nError en captura: {e}")
