@@ -11,6 +11,7 @@ from PIL import ImageGrab
 from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList
 from ..audio.devices import list_audio_devices
 from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone, test_dual_channels
+from ..audio.processor import combine_frames
 from ..transcription.transcriber import transcribe_audio
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
 
@@ -28,6 +29,7 @@ class EntenderGUI(ctk.CTk):
         self.screenshot_counter = 1
         self.start_time = None
         self.streams = []
+        self.current_mic_level = 0
         self.create_widgets()
         self.load_sessions()
         self.bind_keyboard_shortcuts()
@@ -384,6 +386,21 @@ class EntenderGUI(ctk.CTk):
         
         self.recording_thread = threading.Thread(target=self.recording_loop, daemon=True)
         self.recording_thread.start()
+        self.update_gui_visuals()
+
+    def update_gui_visuals(self):
+        if self.recording:
+            self.audio_visualizer.update_level(self.current_mic_level)
+            self.update_time_label_only()
+            self.after(50, self.update_gui_visuals)
+
+    def update_time_label_only(self):
+        if self.start_time:
+            elapsed = time.time() - self.start_time
+            hours = int(elapsed // 3600)
+            minutes = int((elapsed % 3600) // 60)
+            seconds = int(elapsed % 60)
+            self.time_label.configure(text=f"Tiempo: {hours:02d}:{minutes:02d}:{seconds:02d}")
     
     def recording_loop(self):
         with pyaudio.PyAudio() as p:
@@ -428,12 +445,13 @@ class EntenderGUI(ctk.CTk):
                     system_data = system_stream.read(CHUNK_SIZE, exception_on_overflow=False)
                     mic_data = mic_stream.read(CHUNK_SIZE, exception_on_overflow=False)
                     
-                    combined_frame = self.combine_frames(system_data, mic_data, system_channels, mic_channels)
+                    combined_frame = combine_frames(system_data, mic_data, system_channels, mic_channels)
                     self.frames.append(combined_frame)
                     
+                    # Calcular nivel sin actualizar UI directamente
                     mic_samples = array.array('h', mic_data)
-                    volume = sum(abs(sample) for sample in mic_samples) / len(mic_samples)
-                    self.audio_visualizer.update_level(volume)
+                    if mic_samples:
+                        self.current_mic_level = sum(abs(sample) for sample in mic_samples) / len(mic_samples)
                     
                 except Exception as e:
                     print(f"Error leyendo streams: {e}")
@@ -443,29 +461,6 @@ class EntenderGUI(ctk.CTk):
             system_stream.close()
             mic_stream.stop_stream()
             mic_stream.close()
-    
-    def combine_frames(self, system_frame, mic_frame, system_channels, mic_channels):
-        system_samples = array.array('h', system_frame)
-        mic_samples = array.array('h', mic_frame)
-        combined = array.array('h')
-        
-        frames_count = min(len(system_samples) // system_channels, len(mic_samples) // mic_channels)
-        
-        for i in range(frames_count):
-            if system_channels >= 2:
-                left_val = (system_samples[i * system_channels] + system_samples[i * system_channels + 1]) // 2
-            else:
-                left_val = system_samples[i * system_channels]
-                
-            if mic_channels >= 2:
-                right_val = (mic_samples[i * mic_channels] + mic_samples[i * mic_channels + 1]) // 2
-            else:
-                right_val = mic_samples[i * mic_channels]
-            
-            right_val = int(min(32767, max(-32768, right_val * MIC_GAIN)))
-            combined.extend([left_val, right_val])
-        
-        return combined.tobytes()
     
     def stop_recording(self):
         self.recording = False
@@ -481,22 +476,44 @@ class EntenderGUI(ctk.CTk):
         self.save_recording()
     
     def save_recording(self):
+        self.status_indicator.set_status("processing")
+        self.update_idletasks() # Ensure UI updates before blocking (though we are moving to thread)
+        
+        threading.Thread(target=self._save_and_transcribe_thread, daemon=True).start()
+    
+    def _save_and_transcribe_thread(self):
         import wave
         
-        final_audio_path = os.path.join(self.folder, "audio_total.wav")
-        with wave.open(final_audio_path, 'wb') as wf:
-            wf.setnchannels(2)
-            wf.setsampwidth(pyaudio.PyAudio().get_sample_size(pyaudio.paInt16))
-            wf.setframerate(self.RATE)
-            wf.writeframes(b''.join(self.frames))
-        
-        print(f"\n🤖 Generando transcripción FINAL de la sesión completa...")
-        transcribe_audio(final_audio_path, self.screenshots_log, output_folder=self.folder)
-        
+        try:
+            final_audio_path = os.path.join(self.folder, "audio_total.wav")
+            with wave.open(final_audio_path, 'wb') as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(pyaudio.PyAudio().get_sample_size(pyaudio.paInt16))
+                wf.setframerate(self.RATE)
+                wf.writeframes(b''.join(self.frames))
+            
+            print(f"\n🤖 Generando transcripción FINAL de la sesión completa...")
+            # Todo: Capture output or provide callback for progress
+            transcribe_audio(final_audio_path, self.screenshots_log, output_folder=self.folder)
+            
+            # Schedule UI update on main thread
+            self.after(0, self._on_transcription_complete)
+            
+        except Exception as e:
+            print(f"Error saving/transcribing: {e}")
+            self.after(0, lambda: self.status_indicator.set_status("idle")) # Or error status
+            # Re-enable buttons if error
+            self.after(0, self._enable_buttons)
+
+    def _on_transcription_complete(self):
         self.status_indicator.set_status("ready")
-        self.start_btn.configure(state="normal")
-        
+        self._enable_buttons()
         self.load_sessions()
+        
+    def _enable_buttons(self):
+        self.start_btn.configure(state="normal")
+        # Stop button is already disabled by stop_recording
+        # Screenshot button is already disabled by stop_recording
     
     def take_screenshot(self):
         if not self.recording:
@@ -516,13 +533,8 @@ class EntenderGUI(ctk.CTk):
             print(f"\nError en captura: {e}")
     
     def update_time_label(self):
-        if self.recording and self.start_time:
-            elapsed = time.time() - self.start_time
-            hours = int(elapsed // 3600)
-            minutes = int((elapsed % 3600) // 60)
-            seconds = int(elapsed % 60)
-            self.time_label.configure(text=f"Tiempo: {hours:02d}:{minutes:02d}:{seconds:02d}")
-            self.after(100, self.update_time_label)
+        # Mantenido por compatibilidad pero la lógica real ahora está en update_gui_visuals
+        pass
     
     def on_session_select(self, session):
         pass
@@ -545,8 +557,8 @@ class EntenderGUI(ctk.CTk):
             try:
                 selected_mic = self.mic_selector.get_selected_device()
                 if not selected_mic:
-                    with p.get_host_api_info_by_type(pyaudio.paWASAPI) as wasapi_info:
-                        mic_dev = p.get_device_info_by_index(wasapi_info["defaultInputDevice"])
+                    wasapi_info = p.get_host_api_info_by_type(pyaudio.paWASAPI)
+                    mic_dev = p.get_device_info_by_index(wasapi_info["defaultInputDevice"])
                 else:
                     mic_dev = selected_mic
                 
@@ -556,8 +568,9 @@ class EntenderGUI(ctk.CTk):
                 )
                 self.update()
                 
+                mic_channels = int(mic_dev['maxInputChannels'])
                 stream = p.open(format=pyaudio.paInt16,
-                               channels=1,
+                               channels=mic_channels,
                                rate=int(mic_dev['defaultSampleRate']),
                                input=True,
                                input_device_index=mic_dev['index'],
@@ -570,19 +583,28 @@ class EntenderGUI(ctk.CTk):
                 while time.time() - start_time < 3:
                     data = stream.read(CHUNK_SIZE, exception_on_overflow=False)
                     samples = array.array('h', data)
+                    
+                    # Aplicar ganancia
                     for i in range(len(samples)):
-                        samples[i] = int(min(32767, max(-32768, samples[i] * MIC_GAIN)))
+                        val = int(samples[i] * MIC_GAIN)
+                        if val > 32767: val = 32767
+                        elif val < -32768: val = -32768
+                        samples[i] = val
+                        
                     frames.append(samples.tobytes())
-                    volume = sum(abs(sample) for sample in samples) / len(samples)
-                    max_volume = max(max_volume, volume)
-                    self.audio_visualizer.update_level(volume)
+                    
+                    # Calcular volumen promedio entre todos los canales
+                    if len(samples) > 0:
+                        volume = sum(abs(sample) for sample in samples) / len(samples)
+                        max_volume = max(max_volume, volume)
+                        self.current_mic_level = volume # Actualizar para visualizador circular
                 
                 stream.stop_stream()
                 stream.close()
                 
                 test_path = "test_microfono.wav"
                 with wave.open(test_path, 'wb') as wf:
-                    wf.setnchannels(1)
+                    wf.setnchannels(mic_channels)
                     wf.setsampwidth(pyaudio.PyAudio().get_sample_size(pyaudio.paInt16))
                     wf.setframerate(int(mic_dev['defaultSampleRate']))
                     wf.writeframes(b''.join(frames))
@@ -615,6 +637,13 @@ class EntenderGUI(ctk.CTk):
         
         self.test_thread = threading.Thread(target=self._test_dual_channels_thread, daemon=True)
         self.test_thread.start()
+        self._update_test_visuals()
+
+    def _update_test_visuals(self):
+        # Esta función ayuda a que los visualizadores se muevan durante las pruebas
+        if hasattr(self, 'test_thread') and self.test_thread.is_alive():
+            self.audio_visualizer.update_level(self.current_mic_level)
+            self.after(50, self._update_test_visuals)
     
     def _test_dual_channels_thread(self):
         import wave
@@ -672,18 +701,21 @@ class EntenderGUI(ctk.CTk):
                         system_data = system_stream.read(CHUNK_SIZE, exception_on_overflow=False)
                         mic_data = mic_stream.read(CHUNK_SIZE, exception_on_overflow=False)
                         
-                        combined_frame = self.combine_frames(system_data, mic_data, system_channels, mic_channels)
+                        combined_frame = combine_frames(system_data, mic_data, system_channels, mic_channels)
                         frames.append(combined_frame)
                         
-                        system_volume = sum(abs(sample) for sample in array.array('h', system_data)) / len(array.array('h', system_data))
-                        mic_volume = sum(abs(sample) for sample in array.array('h', mic_data)) / len(array.array('h', mic_data))
+                        system_samples = array.array('h', system_data)
+                        mic_samples = array.array('h', mic_data)
+                        
+                        system_volume = sum(abs(sample) for sample in system_samples) / len(system_samples) if system_samples else 0
+                        mic_volume = sum(abs(sample) for sample in mic_samples) / len(mic_samples) if mic_samples else 0
                         
                         if system_volume > 100:
                             system_detected = True
                         if mic_volume > 100:
                             mic_detected = True
                         
-                        self.audio_visualizer.update_level(mic_volume)
+                        self.current_mic_level = mic_volume # Para que se mueva la barra en la GUI
                         
                     except Exception as e:
                         print(f"Error: {e}")

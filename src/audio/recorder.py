@@ -157,8 +157,9 @@ def test_microphone():
             print(f"Ganancia aplicada: {MIC_GAIN}x")
             print("Habla al micrófono durante 3 segundos...")
             
+            mic_channels = int(mic_dev['maxInputChannels'])
             stream = p.open(format=pyaudio.paInt16,
-                           channels=1,
+                           channels=mic_channels,
                            rate=int(mic_dev['defaultSampleRate']),
                            input=True,
                            input_device_index=mic_dev['index'],
@@ -171,7 +172,10 @@ def test_microphone():
                 data = stream.read(CHUNK_SIZE, exception_on_overflow=False)
                 samples = array.array('h', data)
                 for i in range(len(samples)):
-                    samples[i] = int(min(32767, max(-32768, samples[i] * MIC_GAIN)))
+                    val = int(samples[i] * MIC_GAIN)
+                    if val > 32767: val = 32767
+                    elif val < -32768: val = -32768
+                    samples[i] = val
                 frames.append(samples.tobytes())
                 volume = sum(abs(sample) for sample in samples) / len(samples)
                 if volume > 100:
@@ -182,7 +186,7 @@ def test_microphone():
             
             test_path = "test_microfono.wav"
             with wave.open(test_path, 'wb') as wf:
-                wf.setnchannels(1)
+                wf.setnchannels(mic_channels)
                 wf.setsampwidth(pyaudio.get_sample_size(pyaudio.paInt16))
                 wf.setframerate(int(mic_dev['defaultSampleRate']))
                 wf.writeframes(b''.join(frames))
