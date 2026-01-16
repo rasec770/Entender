@@ -7,7 +7,7 @@ if sys.platform == 'win32':
     sys.stdout = codecs.getwriter('utf-8')(sys.stdout.buffer, 'strict')
     sys.stderr = codecs.getwriter('utf-8')(sys.stderr.buffer, 'strict')
 
-from src.config.ssl import configure_ssl
+from src.config.ssl import configure_ssl, patch_httpx_for_ssl
 from src.audio.devices import list_audio_devices, select_microphone
 from src.audio.visualizer import visualize_wave_realtime
 from src.audio.recorder import record_dual_audio, test_microphone, test_dual_channels, get_folder_name
@@ -16,6 +16,7 @@ from src.ui.menus import show_main_menu, show_submenu, wait_for_return, show_goo
 from src.analysis.analyzer import analizar_sesion
 
 configure_ssl()
+patch_httpx_for_ssl()
 
 def handle_menu_option(choice):
     if choice == "1":

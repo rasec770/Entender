@@ -1,11 +1,12 @@
 import os
 import datetime
-import assemblyai as aai
+import assemblyai as aai #type: ignore
 
-from ..config.ssl import configure_ssl
+from ..config.ssl import configure_ssl, patch_httpx_for_ssl
 from ..config.settings import ASSEMBLYAI_API_KEY
 
 configure_ssl()
+patch_httpx_for_ssl()
 
 aai.settings.api_key = ASSEMBLYAI_API_KEY
 

@@ -1,4 +1,5 @@
 assemblyai==0.48.4
+certifi
 keyboard==0.13.5
 openai==2.15.0
 Pillow==12.1.0
