@@ -3,56 +3,51 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Cámara Entender</title>
     <style>
         body {
             margin: 0;
-            background: #000;
+            background: #111;
             color: white;
-            font-family: sans-serif;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            height: 100vh;
+            overflow: hidden;
             display: flex;
             flex-direction: column;
-            height: 100vh;
-            justify-content: space-between;
-            align-items: center;
+            user-select: none;
         }
 
-        .header {
-            padding: 20px;
-            text-align: center;
-        }
-
-        .status {
-            color: #aaa;
-            font-size: 14px;
-            margin-top: 5px;
-        }
-
-        .camera-btn-container {
-            padding: 40px;
-            width: 100%;
-            box-sizing: border-box;
+        /* Full screen trigger mechanism */
+        .camera-trigger {
+            flex: 1;
             display: flex;
-            justify-content: center;
-        }
-
-        .camera-label {
-            display: flex;
-            justify-content: center;
+            flex-direction: column;
             align-items: center;
-            width: 80px;
-            height: 80px;
-            background: #fff;
-            border-radius: 50%;
+            justify-content: center;
             cursor: pointer;
-            box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
-            border: 5px solid #ddd;
+            position: relative;
+            z-index: 10;
         }
 
-        .camera-label:active {
+        /* Subtle idle state */
+        .camera-icon {
+            font-size: 60px;
+            opacity: 0.3;
+            transition: opacity 0.3s;
+        }
+
+        .camera-trigger:active .camera-icon {
+            opacity: 0.8;
             transform: scale(0.95);
-            background: #eee;
+        }
+
+        .instruction {
+            margin-top: 10px;
+            color: #666;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
         }
 
         /* Ocultar input real */
@@ -60,78 +55,99 @@
             display: none;
         }
 
-        .icon {
-            font-size: 40px;
+        /* Discrete Loading Indicator (Top Right) */
+        .status-indicator {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: transparent;
+            z-index: 20;
+            transition: all 0.3s ease;
         }
 
-        .preview {
-            flex: 1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+        .status-indicator.loading {
+            background: transparent;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-top-color: #fff;
+            animation: spin 1s infinite linear;
+            width: 16px;
+            height: 16px;
+        }
+
+        .status-indicator.success {
+            background: #4ade80;
+            box-shadow: 0 0 10px #4ade80;
+            transform: scale(1.2);
+        }
+
+        .status-indicator.error {
+            background: #f87171;
+            box-shadow: 0 0 10px #f87171;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Last Shot Background Overlay */
+        #last-shot-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
             width: 100%;
-            overflow: hidden;
-        }
-
-        img#last-shot {
-            max-width: 90%;
-            max-height: 80%;
-            border-radius: 10px;
-            border: 1px solid #333;
-            display: none;
-        }
-
-        .uploading {
-            color: yellow;
-        }
-
-        .success {
-            color: #4ade80;
-        }
-
-        .error {
-            color: #f87171;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.2;
+            z-index: 0;
+            pointer-events: none;
+            filter: blur(2px);
+            transition: opacity 0.5s;
         }
     </style>
 </head>
 
 <body>
-    <div class="header">
-        <h2>Entender Mobile</h2>
-        <div id="status" class="status">Listo para capturar</div>
-    </div>
 
-    <div class="preview">
-        <img id="last-shot" alt="Última foto">
-    </div>
+    <!-- Indicator -->
+    <div id="status-dot" class="status-indicator"></div>
 
-    <div class="camera-btn-container">
-        <!-- capture="environment" abre la cámara trasera directamente en móviles -->
-        <label class="camera-label">
-            <span class="icon">📷</span>
-            <input type="file" id="camera-input" accept="image/*" capture="environment">
-        </label>
-    </div>
+    <!-- Background Preview -->
+    <img id="last-shot-bg" style="display: none;">
+
+    <!-- Full Screen Label as Trigger -->
+    <label class="camera-trigger">
+        <span class="camera-icon">📷</span>
+        <div class="instruction">Tocar para capturar</div>
+        <input type="file" id="camera-input" accept="image/*" capture="environment">
+    </label>
 
     <script>
         const input = document.getElementById('camera-input');
-        const statusDiv = document.getElementById('status');
-        const imgPreview = document.getElementById('last-shot');
+        const statusDot = document.getElementById('status-dot');
+        const bgPreview = document.getElementById('last-shot-bg');
         const sessionId = "{{ session_id }}";
 
         input.onchange = async (e) => {
             if (input.files.length === 0) return;
 
             const file = input.files[0];
-            const timestamp = Date.now(); // Hora local del teléfono al tomar la foto
+            const timestamp = Date.now();
 
-            // Preview
-            imgPreview.src = URL.createObjectURL(file);
-            imgPreview.style.display = 'block';
+            // Show discrete local preview as background
+            const url = URL.createObjectURL(file);
+            bgPreview.src = url;
+            bgPreview.style.display = 'block';
+            bgPreview.onload = () => { URL.revokeObjectURL(url); } // Free memory after load if possible, but keep src alive. 
+            // Note: revokeObjectURL immediately might break it if we reuse, but here we just set src.
+            // Actually better to not revoke immediately if we want it to stay until next shot.
 
-            // Upload
-            statusDiv.textContent = "Subiendo...";
-            statusDiv.className = "status uploading";
+            // Set Loading State
+            statusDot.className = "status-indicator loading";
 
             const formData = new FormData();
             formData.append('image', file);
@@ -144,18 +160,23 @@
                 });
 
                 if (res.ok) {
-                    statusDiv.textContent = "✅ Foto enviada";
-                    statusDiv.className = "status success";
+                    // Success State
+                    statusDot.className = "status-indicator success";
+                    // Reset to neutral after 2 seconds
+                    setTimeout(() => {
+                        if (statusDot.classList.contains('success')) {
+                            statusDot.className = "status-indicator";
+                        }
+                    }, 2000);
                 } else {
                     throw new Error("Server error");
                 }
             } catch (err) {
-                statusDiv.textContent = "❌ Error al subir";
-                statusDiv.className = "status error";
                 console.error(err);
+                statusDot.className = "status-indicator error";
             }
 
-            // Limpiar input para permitir misma foto
+            // Clear input to allow retaking same photo if needed (though new file usually selected)
             input.value = '';
         };
     </script>
