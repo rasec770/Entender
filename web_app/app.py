@@ -6,11 +6,13 @@ from dotenv import load_dotenv
 
 from src.transcription.transcriber import transcribe_audio
 from src.config.settings import OPENROUTER_API_KEY
+from src.analysis.service import generate_session_summary, chat_with_context  # NEW IMPORT
 from openai import OpenAI
 import httpx
 import qrcode
 from io import BytesIO
 import time
+import socket
 
 # Configuración de Cliente OpenAI para OpenRouter (Reutilizada de analyzer.py)
 http_client = httpx.Client(timeout=120.0, verify=False)
@@ -25,8 +27,6 @@ load_dotenv()
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-
-import socket
 
 def get_local_ip():
     try:
@@ -84,8 +84,11 @@ def upload_image(session_id):
     
     if file:
         session_folder = os.path.join(app.config['UPLOAD_FOLDER'], session_id)
+        # Si no existe la carpeta (ej. captura sin iniciar sesión formal), intentar crearla si es válida?
+        # Por seguridad mejor requerir start_session, pero para debugging:
         if not os.path.exists(session_folder):
-             return jsonify({'error': 'Session not found'}), 404
+             # return jsonify({'error': 'Session not found'}), 404
+             os.makedirs(session_folder, exist_ok=True)
              
         filename = f"capture_{timestamp}.jpg"
         filepath = os.path.join(session_folder, filename)
@@ -127,103 +130,141 @@ def analyze_chat():
     data = request.json
     message = data.get('message')
     context = data.get('context') # El contenido del markdown
+    history = data.get('history', []) 
+    session_id = data.get('session_id')
     
-    # Prompt de sistema simplificado
-    system_prompt = """Eres un asistente experto en análisis de reuniones. 
-    Responde preguntas sobre la transcripción proporcionada. 
-    Responde siempre en español."""
+    # Use the new service
+    response_text = chat_with_context(context, history, message)
+    
+    # Guardar Chat si hay session_id
+    if session_id:
+        session_folder = os.path.join(app.config['UPLOAD_FOLDER'], session_id)
+        if os.path.exists(session_folder):
+            chat_file = os.path.join(session_folder, 'chat.md')
+            timestamp = time.strftime("%H:%M:%S")
+            try:
+                with open(chat_file, 'a', encoding='utf-8') as f:
+                    f.write(f"\n\n**Usuario ({timestamp}):** {message}\n")
+                    f.write(f"**IA:** {response_text}\n")
+            except Exception as e:
+                print(f"Error saving chat: {e}")
 
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": f"Contexto:\n{context}\n\nPregunta: {message}"}
-    ]
+    return jsonify({'response': response_text})
 
+def process_audio_upload(request_obj, is_snapshot=False):
+    if 'audio' not in request_obj.files:
+        raise ValueError('No audio file part')
+    
+    file = request_obj.files['audio']
+    existing_session_id = request_obj.form.get('session_id')
+    start_time = request_obj.form.get('start_time')
+
+    if not file:
+        raise ValueError('No file selected')
+
+    filename = secure_filename("recording_snapshot.webm" if is_snapshot else "recording_audio.webm")
+    
+    if existing_session_id:
+        session_id = existing_session_id
+        session_folder = os.path.join(app.config['UPLOAD_FOLDER'], session_id)
+        if not os.path.exists(session_folder):
+                os.makedirs(session_folder, exist_ok=True)
+    else:
+        # Fallback
+        session_id = f"session_{int(time.time())}_{secrets.token_hex(2)}"
+        session_folder = os.path.join(app.config['UPLOAD_FOLDER'], session_id)
+        os.makedirs(session_folder, exist_ok=True)
+    
+    # Guardar audio
+    filepath = os.path.join(session_folder, filename)
+    file.save(filepath)
+    
+    # Recolectar capturas
+    existing_images = []
+    for f in os.listdir(session_folder):
+        if f.startswith("capture_") and f.endswith(".jpg"):
+            try:
+                ts = int(f.replace("capture_", "").replace(".jpg", ""))
+                full_path = f 
+                existing_images.append((ts, full_path))
+            except:
+                pass
+    
+    # Calcular tiempos relativos
+    final_screenshots = []
+    if start_time:
+        try:
+            start_ts = int(start_time)
+            for img_ts, img_name in existing_images:
+                rel_time = img_ts - start_ts
+                if rel_time >= 0:
+                    final_screenshots.append((rel_time, img_name))
+        except:
+             final_screenshots = existing_images
+    else:
+        final_screenshots = existing_images
+
+    # Transcribir
+    print(f"Iniciando transcripción ({'SNAPSHOT' if is_snapshot else 'FINAL'}) para: {filepath}")
+    
+    # Output file name: transcripcion.md (default)
+    # If using snapshot, we still update the main transcription because the input audio is "Start -> Now"
+    transcribe_audio(filepath, screenshots=final_screenshots, output_folder=session_folder)
+    
+    return session_id, session_folder
+
+@app.route('/api/snapshot_analyze', methods=['POST'])
+def snapshot_analyze():
     try:
-        response = ai_client.chat.completions.create(
-            model="anthropic/claude-3.5-sonnet",
-            messages=messages
-        )
-        return jsonify({'response': response.choices[0].message.content})
+        session_id, session_folder = process_audio_upload(request, is_snapshot=True)
+        
+        # Leer la transcripción generada
+        transcript_path = os.path.join(session_folder, 'transcripcion.md')
+        if not os.path.exists(transcript_path):
+            return jsonify({'error': 'Transcription failed to generate'}), 500
+            
+        with open(transcript_path, 'r', encoding='utf-8') as f:
+            markdown_content = f.read()
+            
+        # Generar Resumen IA
+        summary = generate_session_summary(markdown_content)
+        
+        # Guardar Resumen
+        timestamp_str = time.strftime("%H%M%S")
+        summary_filename = f"analisis_avance_{timestamp_str}.md"
+        summary_path = os.path.join(session_folder, summary_filename)
+        
+        try:
+             with open(summary_path, 'w', encoding='utf-8') as f:
+                 f.write(f"# Análisis de Avance ({timestamp_str})\n\n")
+                 f.write(summary)
+             print(f"Resumen guardado en: {summary_path}")
+        except Exception as e:
+            print(f"Error saving summary: {e}")
+
+        return jsonify({
+            'message': 'Analysis complete',
+            'session_id': session_id,
+            'summary': summary,
+            'full_text': markdown_content
+        })
+        
     except Exception as e:
+        print(f"Error in snapshot analysis: {e}")
         return jsonify({'error': str(e)}), 500
 
 @app.route('/upload', methods=['POST'])
 def upload_audio():
-    if 'audio' not in request.files:
-        return jsonify({'error': 'No audio file part'}), 400
-    
-    file = request.files['audio']
-    existing_session_id = request.form.get('session_id')
-
-    if file:
-        filename = secure_filename(f"recording_audio.webm")
-        
-        if existing_session_id:
-            session_id = existing_session_id
-            session_folder = os.path.join(app.config['UPLOAD_FOLDER'], session_id)
-            if not os.path.exists(session_folder):
-                 os.makedirs(session_folder, exist_ok=True) # Fallback
-        else:
-            # Fallback modo antiguo (sin QR)
-            filename_rand = f"recording_{secrets.token_hex(4)}.webm"
-            session_id = os.path.splitext(filename_rand)[0]
-            session_folder = os.path.join(app.config['UPLOAD_FOLDER'], session_id)
-            os.makedirs(session_folder, exist_ok=True)
-        
-        # Guardar audio
-        filepath = os.path.join(session_folder, filename)
-        file.save(filepath)
-        
-        # Recolectar capturas (screenshots/fotos) existentes en la carpeta
-        # Formato esperado por transcriber: list of (timestamp_ms, absolute_path)
-        # Mis fotos se llaman capture_{timestamp_ms}.jpg
-        existing_images = []
-        for f in os.listdir(session_folder):
-            if f.startswith("capture_") and f.endswith(".jpg"):
-                try:
-                    ts = int(f.replace("capture_", "").replace(".jpg", ""))
-                    # El transcriber necesita el path absoluto o relativo ok?
-                    # Transcriber usa markdown links. Si ponemos path absoluto, funcionan local.
-                    # Si ponemos relativo, debe ser relativo al MD. Están en la misma carpeta.
-                    full_path = f # Solo nombre de archivo por estar en la misma carpeta
-                    existing_images.append((ts, full_path))
-                except:
-                    pass
-        
-        # Llamar a la transcripción
-        try:
-            print(f"Iniciando transcripción para: {filepath}")
-            print(f"Imágenes encontradas: {len(existing_images)}")
-            
-            # Normalizar timestamps? 
-            # El audio empieza en T_start (que no sabemos exacto server-side, pero asumimos start=0 del audio file)
-            # Las fotos tienen timestamp absoluto del sistema (epoch ms).
-            # NECESITAMOS EL TIMESTAMP DE INICIO DE GRABACION para restar.
-            start_time = request.form.get('start_time') # Epoch ms cuando empezó a grabar
-            
-            final_screenshots = []
-            if start_time:
-                start_ts = int(start_time)
-                for img_ts, img_name in existing_images:
-                    rel_time = img_ts - start_ts
-                    if rel_time >= 0:
-                        final_screenshots.append((rel_time, img_name))
-            else:
-                # Si no hay start_time, asumimos que son relativas o las ponemos todas al final
-                # Por ahora sin ajuste si falla
-                final_screenshots = existing_images
-
-            transcribe_audio(filepath, screenshots=final_screenshots, output_folder=session_folder)
-            
-            return jsonify({
-                'message': 'Procesamiento completado', 
-                'session_id': session_id,
-                'path': session_folder
-            }), 200
-            
-        except Exception as e:
-            print(f"Error en transcripción: {e}")
-            return jsonify({'error': str(e)}), 500
+    try:
+        session_id, session_folder = process_audio_upload(request, is_snapshot=False)
+        return jsonify({
+            'message': 'Procesamiento completado', 
+            'session_id': session_id,
+            'path': session_folder
+        }), 200
+    except Exception as e:
+        print(f"Error en upload: {e}")
+        return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)

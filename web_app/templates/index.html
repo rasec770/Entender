@@ -128,6 +128,9 @@
         <div class="controls">
             <button id="btn-record">Grabar</button>
             <button id="btn-stop" disabled>Detener</button>
+            <button id="btn-snapshot" disabled style="background-color: #8e44ad; color: white; display: none;">✨
+                Analizar
+                (Ctrl+E)</button>
         </div>
 
         <div class="status" id="status-text">Listo para grabar</div>
@@ -135,9 +138,48 @@
         <canvas id="visualizer" width="700" height="100"
             style="width: 100%; border-radius: 8px; background: #f5f5f5; margin-bottom: 20px;"></canvas>
 
+        <!-- AI Analysis Panel (Hidden by default) -->
+        <div id="analysis-panel"
+            style="display: none; margin-bottom: 20px; background: white; border: 1px solid #ddd; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
+            <div
+                style="background: #8e44ad; color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0; font-size: 16px;">🧠 Análisis en Tiempo Real</h3>
+                <button id="btn-close-analysis"
+                    style="background: transparent; border: none; color: white; font-size: 20px; cursor: pointer;">&times;</button>
+            </div>
+
+            <div style="display: flex; height: 500px;">
+                <!-- Left: Summary -->
+                <div
+                    style="flex: 1; padding: 20px; overflow-y: auto; border-right: 1px solid #eee; background: #fafafa;">
+                    <div id="summary-content" style="font-size: 14px; line-height: 1.6; color: #333;">
+                        <p style="color: #666; text-align: center;">Generando resumen...</p>
+                    </div>
+                </div>
+
+                <!-- Right: Chat -->
+                <div style="flex: 1; display: flex; flex-direction: column; background: white;">
+                    <div id="chat-history" style="flex: 1; padding: 20px; overflow-y: auto;">
+                        <!-- Messages -->
+                        <div style="margin-bottom: 10px; color: #666; font-style: italic; font-size: 13px;">
+                            Puedes hacer preguntas sobre la sesión aquí.
+                        </div>
+                    </div>
+                    <div style="padding: 15px; border-top: 1px solid #eee; display: flex; gap: 10px;">
+                        <input type="text" id="chat-input" placeholder="Pregunta algo sobre la reunión..."
+                            style="flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 5px; outline: none;">
+                        <button id="btn-send-chat"
+                            style="background: #8e44ad; color: white; padding: 0 20px; border-radius: 5px;">➤</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="log" id="log"></div>
     </div>
 
+    <!-- Simple Markdown Parser (Optional, or just display raw text neatly) -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="{{ url_for('static', filename='js/recorder.js') }}"></script>
 </body>
 
