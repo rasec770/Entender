@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entender Web - Grabadora</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body {
+            font-family: sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.3s;
+        }
+
+        #btn-record {
+            background-color: #e74c3c;
+            color: white;
+        }
+
+        #btn-record:hover {
+            background-color: #c0392b;
+        }
+
+        #btn-stop {
+            background-color: #333;
+            color: white;
+        }
+
+        #btn-stop:disabled {
+            background-color: #999;
+            cursor: not-allowed;
+        }
+
+        .status {
+            text-align: center;
+            font-style: italic;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        .options {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .log-area {
+            background: #eee;
+            padding: 10px;
+            border-radius: 5px;
+            height: 150px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Entender Web 🎙️</h1>
+
+        <div class="options">
+            <label>
+                <input type="radio" name="source" value="mic" checked> Micrófono
+            </label>
+            <label>
+                <input type="radio" name="source" value="system"> Audio Sistema
+            </label>
+            <label>
+                <input type="radio" name="source" value="dual"> 🎙️+🖥️ Dual (Mic + Sistema)
+            </label>
+        </div>
+
+        <div id="mic-settings" style="text-align: center; margin-bottom: 20px;">
+            <select id="mic-select" style="padding: 8px; border-radius: 5px; border: 1px solid #ddd; max-width: 300px;">
+                <option value="">Predeterminado</option>
+            </select>
+            <button id="btn-monitor" style="padding: 8px 12px; background: #666; font-size: 14px;">🔊 Probar
+                Mic</button>
+        </div>
+
+        <div id="companion-area"
+            style="text-align: center; margin: 20px; padding: 15px; border: 1px dashed #ccc; border-radius: 8px; background: #f9f9f9;">
+            <h3>📱 Modo Compañero</h3>
+            <p style="font-size: 0.9em; color: #666;">Escanea para tomar fotos desde tu celular</p>
+            <div id="qr-container"
+                style="min-height: 150px; display: flex; align-items: center; justify-content: center;">
+                <button id="btn-init-session" style="font-size: 14px; padding: 8px 16px;">📸 Activar Cámara
+                    Móvil</button>
+                <img id="qr-image" style="display: none; width: 150px; height: 150px;">
+            </div>
+            <p id="conn-info" style="font-size: 12px; margin-top: 5px; color: #888; display:none;">
+                Si el escáner no funciona, abre <b><span id="manual-url">...</span></b> en tu móvil.
+            </p>
+        </div>
+
+        <div class="controls">
+            <button id="btn-record">Grabar</button>
+            <button id="btn-stop" disabled>Detener</button>
+        </div>
+
+        <div class="status" id="status-text">Listo para grabar</div>
+
+        <canvas id="visualizer" width="700" height="100"
+            style="width: 100%; border-radius: 8px; background: #f5f5f5; margin-bottom: 20px;"></canvas>
+
+        <div class="log" id="log"></div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/recorder.js') }}"></script>
+</body>
+
+</html>

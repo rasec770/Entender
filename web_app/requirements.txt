@@ -1,0 +1,7 @@
+flask
+assemblyai==0.48.4
+openai==2.15.0
+python-dotenv==1.2.1
+requests
+qrcode[pil]
+netifaces
