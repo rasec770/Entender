@@ -239,23 +239,18 @@ btnSnapshot.onclick = () => {
 async function performSnapshotAnalysis() {
     log("🧠 Generando avance y analizando...");
 
-    // 1. Take Screenshot (if possible)
-    const sysStream = stream && stream.originalSys;
-    const videoTrack = sysStream ? sysStream.getVideoTracks()[0] : null; // videoTrack might be null if only mic
+    // NOTE: Capturas de pantalla desactivadas aquí.
+    // Las capturas solo deben venir del Modo Compañero (celular).
 
-    if (videoTrack && videoTrack.readyState === 'live') {
-        await captureAndUploadScreenshot(videoTrack);
-    }
-
-    // 2. Request latest audio data
+    // 1. Request latest audio data
     mediaRecorder.requestData();
     // Allow a micro-tick for dataavailable
     await new Promise(r => setTimeout(r, 100));
 
-    // 3. Prepare Audio Blob
+    // 2. Prepare Audio Blob
     const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
 
-    // 4. Send for Analysis
+    // 3. Send for Analysis
     uploadForAnalysis(audioBlob);
 }
 
