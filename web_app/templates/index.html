@@ -4,183 +4,209 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Entender Web - Grabadora de audio con transcripción en tiempo real y análisis IA">
     <title>Entender Web - Grabadora</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <style>
-        body {
-            font-family: sans-serif;
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 20px;
-            background-color: #f5f5f5;
-        }
-
-        .container {
-            background: white;
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-        }
-
-        h1 {
-            color: #333;
-            text-align: center;
-        }
-
-        .controls {
-            display: flex;
-            gap: 10px;
-            justify-content: center;
-            margin: 20px 0;
-        }
-
-        button {
-            padding: 12px 24px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 16px;
-            transition: background 0.3s;
-        }
-
-        #btn-record {
-            background-color: #e74c3c;
-            color: white;
-        }
-
-        #btn-record:hover {
-            background-color: #c0392b;
-        }
-
-        #btn-stop {
-            background-color: #333;
-            color: white;
-        }
-
-        #btn-stop:disabled {
-            background-color: #999;
-            cursor: not-allowed;
-        }
-
-        .status {
-            text-align: center;
-            font-style: italic;
-            color: #666;
-            margin-bottom: 20px;
-        }
-
-        .options {
-            text-align: center;
-            margin-bottom: 20px;
-        }
-
-        .log-area {
-            background: #eee;
-            padding: 10px;
-            border-radius: 5px;
-            height: 150px;
-            overflow-y: auto;
-            font-family: monospace;
-            font-size: 12px;
-        }
-    </style>
 </head>
 
 <body>
-    <div class="container">
-        <h1>Entender Web 🎙️</h1>
-
-        <div class="options">
-            <label>
-                <input type="radio" name="source" value="mic"> Micrófono
-            </label>
-            <label>
-                <input type="radio" name="source" value="system"> Audio Sistema
-            </label>
-            <label>
-                <input type="radio" name="source" value="dual" checked> 🎙️+🖥️ Dual (Mic + Sistema)
-            </label>
-        </div>
-
-        <div id="mic-settings" style="text-align: center; margin-bottom: 20px;">
-            <select id="mic-select" style="padding: 8px; border-radius: 5px; border: 1px solid #ddd; max-width: 300px;">
-                <option value="">Predeterminado</option>
-            </select>
-            <button id="btn-monitor" style="padding: 8px 12px; background: #666; font-size: 14px;">🔊 Probar
-                Mic</button>
-        </div>
-
-        <div id="companion-area"
-            style="text-align: center; margin: 20px; padding: 15px; border: 1px dashed #ccc; border-radius: 8px; background: #f9f9f9;">
-            <h3>📱 Modo Compañero</h3>
-            <p style="font-size: 0.9em; color: #666;">Escanea para tomar fotos desde tu celular</p>
-            <div id="qr-container"
-                style="min-height: 150px; display: flex; align-items: center; justify-content: center;">
-                <button id="btn-init-session" style="font-size: 14px; padding: 8px 16px;">📸 Activar Cámara
-                    Móvil</button>
-                <img id="qr-image" style="display: none; width: 150px; height: 150px;">
-            </div>
-            <p id="conn-info" style="font-size: 12px; margin-top: 5px; color: #888; display:none;">
-                Si el escáner no funciona, abre <b><span id="manual-url">...</span></b> en tu móvil.
-            </p>
-        </div>
-
-        <div class="controls">
-            <button id="btn-record">Grabar</button>
-            <button id="btn-stop" disabled>Detener</button>
-            <button id="btn-snapshot" disabled style="background-color: #8e44ad; color: white; display: none;">✨
-                Analizar
-                (Ctrl+E)</button>
-        </div>
-
-        <div class="status" id="status-text">Listo para grabar</div>
-
-        <canvas id="visualizer" width="700" height="100"
-            style="width: 100%; border-radius: 8px; background: #f5f5f5; margin-bottom: 20px;"></canvas>
-
-        <!-- AI Analysis Panel (Hidden by default) -->
-        <div id="analysis-panel"
-            style="display: none; margin-bottom: 20px; background: white; border: 1px solid #ddd; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
-            <div
-                style="background: #8e44ad; color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0; font-size: 16px;">🧠 Análisis en Tiempo Real</h3>
-                <button id="btn-close-analysis"
-                    style="background: transparent; border: none; color: white; font-size: 20px; cursor: pointer;">&times;</button>
+    <div class="app-layout">
+        <!-- ========================================
+             SIDEBAR
+             ======================================== -->
+        <aside class="sidebar">
+            <!-- Logo -->
+            <div class="sidebar-header">
+                <span class="sidebar-logo">
+                    <span class="logo-icon">🎙️</span>
+                    Entender
+                </span>
             </div>
 
-            <div style="display: flex; height: 500px;">
-                <!-- Left: Summary -->
-                <div
-                    style="flex: 1; padding: 20px; overflow-y: auto; border-right: 1px solid #eee; background: #fafafa;">
-                    <div id="summary-content" style="font-size: 14px; line-height: 1.6; color: #333;">
-                        <p style="color: #666; text-align: center;">Generando resumen...</p>
+            <!-- CONTROL -->
+            <section class="sidebar-section">
+                <h3 class="section-title">
+                    <span class="icon">⚡</span> CONTROL
+                </h3>
+                <button id="btn-record" class="btn btn-record">
+                    <span>●</span> Grabar
+                </button>
+                <button id="btn-stop" class="btn btn-stop" disabled>
+                    <span>■</span> Detener
+                </button>
+                <div class="status-indicator" id="status-container">
+                    <span id="status-text">Listo</span>
+                </div>
+            </section>
+
+            <!-- FUENTE DE AUDIO -->
+            <section class="sidebar-section">
+                <h3 class="section-title">
+                    <span class="icon">🔊</span> FUENTE DE AUDIO
+                </h3>
+                <div class="radio-group">
+                    <label class="radio-option">
+                        <input type="radio" name="source" value="mic">
+                        <span class="radio-label">🎤 Micrófono</span>
+                    </label>
+                    <label class="radio-option">
+                        <input type="radio" name="source" value="system">
+                        <span class="radio-label">🖥️ Sistema</span>
+                    </label>
+                    <label class="radio-option active">
+                        <input type="radio" name="source" value="dual" checked>
+                        <span class="radio-label">🎙️ Dual</span>
+                    </label>
+                </div>
+            </section>
+
+            <!-- TRANSCRIPCIÓN -->
+            <section class="sidebar-section">
+                <h3 class="section-title">
+                    <span class="icon">📝</span> TRANSCRIPCIÓN
+                </h3>
+                <label class="checkbox-option">
+                    <input type="checkbox" id="realtime-transcription" checked>
+                    <span class="radio-label">Transcribir en tiempo real</span>
+                </label>
+                <p class="text-muted mt-1" style="font-size: 0.7rem;">
+                    Usa AssemblyAI (requiere API key)
+                </p>
+            </section>
+
+            <!-- MICRÓFONO -->
+            <section class="sidebar-section">
+                <h3 class="section-title">
+                    <span class="icon">🎧</span> MICRÓFONO
+                </h3>
+                <div class="select-wrapper">
+                    <select id="mic-select">
+                        <option value="">Micrófono (Yeti Nano) (0...</option>
+                    </select>
+                </div>
+                <button id="btn-monitor" class="btn btn-test mt-1">
+                    <span>■</span> Detener Prueba
+                </button>
+            </section>
+
+            <!-- COMPAÑERO -->
+            <section class="sidebar-section">
+                <h3 class="section-title">
+                    <span class="icon">📱</span> COMPAÑERO
+                </h3>
+                <div class="companion-section">
+                    <div class="qr-container" id="qr-container">
+                        <button id="btn-init-session" class="btn btn-accent">
+                            📷 Activar Cámara
+                        </button>
+                        <img id="qr-image" style="display: none;">
+                    </div>
+                    <p id="conn-info" class="conn-info hidden">
+                        Si el escáner no funciona, abre <b><span id="manual-url">...</span></b> en tu móvil.
+                    </p>
+                </div>
+            </section>
+
+            <!-- LOG -->
+            <section class="sidebar-section">
+                <h3 class="section-title">
+                    <span class="icon">📋</span> LOG
+                </h3>
+                <div class="log-container">
+                    <div class="log-area" id="log">
+                        <!-- Los logs aparecerán aquí -->
+                    </div>
+                </div>
+            </section>
+        </aside>
+
+        <!-- ========================================
+             ÁREA PRINCIPAL
+             ======================================== -->
+        <main class="main-content">
+            <!-- Header con Visualizador -->
+            <header class="main-header">
+                <div class="visualizer-container">
+                    <canvas id="visualizer" width="1000" height="60"></canvas>
+                </div>
+            </header>
+
+            <!-- Área de Transcripción -->
+            <div class="transcription-area">
+                <!-- Header de Transcripción -->
+                <div class="transcription-header">
+                    <div class="transcription-title">
+                        <span class="badge">📝</span>
+                        <h2>Transcripción en Tiempo Real</h2>
+                    </div>
+                    <div class="transcription-provider">
+                        <span>AssemblyAI v3</span>
                     </div>
                 </div>
 
-                <!-- Right: Chat -->
-                <div style="flex: 1; display: flex; flex-direction: column; background: white;">
-                    <div id="chat-history" style="flex: 1; padding: 20px; overflow-y: auto;">
-                        <!-- Messages -->
-                        <div style="margin-bottom: 10px; color: #666; font-style: italic; font-size: 13px;">
-                            Puedes hacer preguntas sobre la sesión aquí.
+                <!-- Contenido de Transcripción -->
+                <div class="transcription-content" id="transcription-content">
+                    <p class="transcription-placeholder">
+                        La transcripción aparecerá aquí cuando comiences a grabar...
+                    </p>
+                </div>
+
+                <!-- Botón de Análisis (visible durante grabación) -->
+                <button id="btn-snapshot" class="btn btn-accent mt-2 hidden" style="max-width: 300px; margin: 16px auto 0;">
+                    ✨ Analizar (Ctrl+E)
+                </button>
+            </div>
+
+            <!-- Panel de Análisis IA (Oculto por defecto) -->
+            <div id="analysis-panel" class="hidden">
+                <div class="analysis-header">
+                    <h3>🧠 Análisis en Tiempo Real</h3>
+                    <button id="btn-close-analysis" class="btn-close">&times;</button>
+                </div>
+                <div class="analysis-body">
+                    <!-- Izquierda: Resumen -->
+                    <div class="analysis-summary" id="summary-content">
+                        <div class="text-center text-muted" style="padding: 40px;">
+                            <div class="loader"></div>
+                            <p class="mt-2">Generando resumen...</p>
                         </div>
                     </div>
-                    <div style="padding: 15px; border-top: 1px solid #eee; display: flex; gap: 10px;">
-                        <input type="text" id="chat-input" placeholder="Pregunta algo sobre la reunión..."
-                            style="flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 5px; outline: none;">
-                        <button id="btn-send-chat"
-                            style="background: #8e44ad; color: white; padding: 0 20px; border-radius: 5px;">➤</button>
+                    <!-- Derecha: Chat -->
+                    <div class="analysis-chat">
+                        <div id="chat-history">
+                            <div class="msg assistant">
+                                <em>Puedes hacer preguntas sobre la sesión aquí.</em>
+                            </div>
+                        </div>
+                        <div class="chat-input-area">
+                            <input type="text" id="chat-input" placeholder="Pregunta algo sobre la reunión...">
+                            <button id="btn-send-chat" class="btn-send">➤</button>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
-
-        <div class="log" id="log"></div>
+        </main>
     </div>
 
-    <!-- Simple Markdown Parser (Optional, or just display raw text neatly) -->
+    <!-- Libraries -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="{{ url_for('static', filename='js/recorder.js') }}"></script>
+    
+    <!-- Radio button interaction -->
+    <script>
+        document.querySelectorAll('.radio-option').forEach(option => {
+            option.addEventListener('click', function() {
+                document.querySelectorAll('.radio-option').forEach(opt => opt.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+    </script>
 </body>
 
 </html>

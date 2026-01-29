@@ -127,9 +127,9 @@ btnRecord.onclick = async () => {
     // Reset Analysis
     currentAnalysisContext = "";
     chatMessageHistory = [];
-    analysisPanel.style.display = 'none';
-    chatHistory.innerHTML = '<div style="margin-bottom: 10px; color: #666; font-style: italic; font-size: 13px;">Puedes hacer preguntas sobre la sesión aquí.</div>';
-    summaryContent.innerHTML = '<p style="color: #666; text-align: center;">Generando resumen...</p>';
+    if (analysisPanel) analysisPanel.classList.add('hidden');
+    if (chatHistory) chatHistory.innerHTML = '<div class="msg assistant"><em>Puedes hacer preguntas sobre la sesión aquí.</em></div>';
+    if (summaryContent) summaryContent.innerHTML = '<div class="text-center text-muted" style="padding: 40px;"><div class="loader"></div><p class="mt-2">Generando resumen...</p></div>';
 
     let micStream = null;
     let sysStream = null;
@@ -182,10 +182,15 @@ btnRecord.onclick = async () => {
 
         btnRecord.disabled = true;
         btnStop.disabled = false;
-        btnSnapshot.disabled = false;
-        btnSnapshot.style.display = 'inline-block'; // Show Analyze button
-
-        statusText.textContent = "🔴 Grabando";
+        if (btnSnapshot) {
+            btnSnapshot.disabled = false;
+            btnSnapshot.classList.remove('hidden');
+        }
+        
+        // Update status with recording indicator
+        const statusContainer = document.getElementById('status-container');
+        if (statusContainer) statusContainer.classList.add('recording');
+        statusText.textContent = "Grabando";
         log("Grabación iniciada.");
 
     } catch (err) {
@@ -207,8 +212,14 @@ btnStop.onclick = () => {
 
         btnRecord.disabled = false;
         btnStop.disabled = true;
-        btnSnapshot.disabled = true;
-        btnSnapshot.style.display = 'none';
+        if (btnSnapshot) {
+            btnSnapshot.disabled = true;
+            btnSnapshot.classList.add('hidden');
+        }
+        
+        // Remove recording indicator
+        const statusContainer = document.getElementById('status-container');
+        if (statusContainer) statusContainer.classList.remove('recording');
 
         statusText.textContent = "Procesando...";
         log("Grabación detenida.");
@@ -298,12 +309,12 @@ async function uploadForAnalysis(audioBlob) {
     if (recordingStartTime) formData.append('start_time', recordingStartTime);
 
     // Show Panel & Loading State
-    analysisPanel.style.display = 'block';
-    summaryContent.innerHTML = `
-        <div style="text-align: center; color: #666; padding: 20px;">
-            <div class="loader" style="margin-bottom: 10px;">⏳</div>
-            Analizando transcripción...<br>
-            <small>Esto puede tomar unos segundos.</small>
+    if (analysisPanel) analysisPanel.classList.remove('hidden');
+    if (summaryContent) summaryContent.innerHTML = `
+        <div class="text-center text-muted" style="padding: 40px;">
+            <div class="loader"></div>
+            <p class="mt-2">Analizando transcripción...</p>
+            <p style="font-size: 0.8rem;">Esto puede tomar unos segundos.</p>
         </div>`;
 
     try {
@@ -349,13 +360,24 @@ function setupVisualizer(stream, audioContext) {
 function draw() {
     animationId = requestAnimationFrame(draw);
     analyser.getByteTimeDomainData(dataArray);
-    ctx.fillStyle = '#f5f5f5';
+    
+    // Dark theme background
+    ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#8e44ad'; // Purple brand color
+    
+    // Create gradient for the waveform
+    const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+    gradient.addColorStop(0, '#8957e5');    // Purple
+    gradient.addColorStop(0.5, '#a371f7');  // Light purple
+    gradient.addColorStop(1, '#2ea043');    // Green
+    
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = gradient;
     ctx.beginPath();
+    
     const sliceWidth = canvas.width * 1.0 / dataArray.length;
     let x = 0;
+    
     for (let i = 0; i < dataArray.length; i++) {
         const v = dataArray[i] / 128.0;
         const y = v * canvas.height / 2;
@@ -363,8 +385,13 @@ function draw() {
         else ctx.lineTo(x, y);
         x += sliceWidth;
     }
+    
     ctx.lineTo(canvas.width, canvas.height / 2);
     ctx.stroke();
+    
+    // Add glow effect
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = '#8957e5';
 }
 
 async function uploadAudio() {
@@ -395,9 +422,11 @@ async function uploadAudio() {
 
 // --- CHAT LOGIC ---
 
-btnCloseAnalysis.onclick = () => {
-    analysisPanel.style.display = 'none';
-};
+if (btnCloseAnalysis) {
+    btnCloseAnalysis.onclick = () => {
+        if (analysisPanel) analysisPanel.classList.add('hidden');
+    };
+}
 
 btnSendChat.onclick = sendChatMessage;
 chatInput.onkeypress = (e) => {
