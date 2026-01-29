@@ -7,7 +7,7 @@ let recordingStartTime = null;
 // UI Elements
 const btnRecord = document.getElementById('btn-record');
 const btnStop = document.getElementById('btn-stop');
-const btnSnapshot = document.getElementById('btn-snapshot'); // NEW
+const btnSnapshot = document.getElementById('btn-snapshot');
 const statusText = document.getElementById('status-text');
 const logDiv = document.getElementById('log');
 
@@ -17,16 +17,22 @@ const qrImage = document.getElementById('qr-image');
 const connInfo = document.getElementById('conn-info');
 const manualUrlSpan = document.getElementById('manual-url');
 
-// Analysis Elements
-const analysisPanel = document.getElementById('analysis-panel');
-const btnCloseAnalysis = document.getElementById('btn-close-analysis');
+// Analysis Elements - Nueva estructura integrada
+const transcriptionContent = document.getElementById('transcription-content');
+const analysisChatPanel = document.getElementById('analysis-chat-panel');
+const summaryOverlay = document.getElementById('summary-overlay');
 const summaryContent = document.getElementById('summary-content');
+const btnCloseSummary = document.getElementById('btn-close-summary');
+const btnToggleView = document.getElementById('btn-toggle-view');
+const viewBadge = document.getElementById('view-badge');
+const viewTitle = document.getElementById('view-title');
 const chatInput = document.getElementById('chat-input');
 const btnSendChat = document.getElementById('btn-send-chat');
 const chatHistory = document.getElementById('chat-history');
 
 let currentAnalysisContext = "";
-let chatMessageHistory = []; // Local history for context
+let chatMessageHistory = [];
+let isShowingChat = false;
 
 // Device Selection
 const micSelect = document.getElementById('mic-select');
@@ -127,9 +133,20 @@ btnRecord.onclick = async () => {
     // Reset Analysis
     currentAnalysisContext = "";
     chatMessageHistory = [];
-    if (analysisPanel) analysisPanel.classList.add('hidden');
-    if (chatHistory) chatHistory.innerHTML = '<div class="msg assistant"><em>Puedes hacer preguntas sobre la sesión aquí.</em></div>';
-    if (summaryContent) summaryContent.innerHTML = '<div class="text-center text-muted" style="padding: 40px;"><div class="loader"></div><p class="mt-2">Generando resumen...</p></div>';
+    isShowingChat = false;
+
+    // UI Reset - Integrated Analysis
+    if (analysisChatPanel) analysisChatPanel.classList.add('hidden');
+    if (transcriptionContent) transcriptionContent.classList.remove('hidden');
+    if (summaryOverlay) summaryOverlay.classList.add('hidden');
+    if (btnToggleView) btnToggleView.classList.add('hidden');
+
+    viewBadge.textContent = "📝";
+    viewTitle.textContent = "Transcripción en Tiempo Real";
+
+    if (chatHistory) {
+        chatHistory.innerHTML = '<div class="msg assistant"><em>Puedes hacer preguntas sobre la sesión aquí.</em></div>';
+    }
 
     let micStream = null;
     let sysStream = null;
@@ -182,11 +199,8 @@ btnRecord.onclick = async () => {
 
         btnRecord.disabled = true;
         btnStop.disabled = false;
-        if (btnSnapshot) {
-            btnSnapshot.disabled = false;
-            btnSnapshot.classList.remove('hidden');
-        }
-        
+        if (btnSnapshot) btnSnapshot.disabled = false;
+
         // Update status with recording indicator
         const statusContainer = document.getElementById('status-container');
         if (statusContainer) statusContainer.classList.add('recording');
@@ -212,11 +226,8 @@ btnStop.onclick = () => {
 
         btnRecord.disabled = false;
         btnStop.disabled = true;
-        if (btnSnapshot) {
-            btnSnapshot.disabled = true;
-            btnSnapshot.classList.add('hidden');
-        }
-        
+        if (btnSnapshot) btnSnapshot.disabled = true;
+
         // Remove recording indicator
         const statusContainer = document.getElementById('status-container');
         if (statusContainer) statusContainer.classList.remove('recording');
@@ -250,9 +261,6 @@ btnSnapshot.onclick = () => {
 async function performSnapshotAnalysis() {
     log("🧠 Generando avance y analizando...");
 
-    // NOTE: Capturas de pantalla desactivadas aquí.
-    // Las capturas solo deben venir del Modo Compañero (celular).
-
     // 1. Request latest audio data
     mediaRecorder.requestData();
     // Allow a micro-tick for dataavailable
@@ -263,6 +271,35 @@ async function performSnapshotAnalysis() {
 
     // 3. Send for Analysis
     uploadForAnalysis(audioBlob);
+}
+
+// Botón Toggle de Vista (Chat vs Transcripción)
+if (btnToggleView) {
+    btnToggleView.onclick = () => {
+        isShowingChat = !isShowingChat;
+        if (isShowingChat) {
+            transcriptionContent.classList.add('hidden');
+            analysisChatPanel.classList.remove('hidden');
+            btnToggleView.textContent = "📝 Ver Transcripción";
+            btnToggleView.classList.add('active');
+            viewBadge.textContent = "💬";
+            viewTitle.textContent = "Chat de Análisis IA";
+        } else {
+            transcriptionContent.classList.remove('hidden');
+            analysisChatPanel.classList.add('hidden');
+            btnToggleView.textContent = "💬 Ver Chat";
+            btnToggleView.classList.remove('active');
+            viewBadge.textContent = "📝";
+            viewTitle.textContent = "Transcripción en Tiempo Real";
+        }
+    };
+}
+
+// Botón Cerrar Resumen
+if (btnCloseSummary) {
+    btnCloseSummary.onclick = () => {
+        summaryOverlay.classList.add('hidden');
+    };
 }
 
 async function captureAndUploadScreenshot(videoTrack) {
@@ -308,14 +345,16 @@ async function uploadForAnalysis(audioBlob) {
     if (currentSessionId) formData.append('session_id', currentSessionId);
     if (recordingStartTime) formData.append('start_time', recordingStartTime);
 
-    // Show Panel & Loading State
-    if (analysisPanel) analysisPanel.classList.remove('hidden');
-    if (summaryContent) summaryContent.innerHTML = `
-        <div class="text-center text-muted" style="padding: 40px;">
-            <div class="loader"></div>
-            <p class="mt-2">Analizando transcripción...</p>
-            <p style="font-size: 0.8rem;">Esto puede tomar unos segundos.</p>
-        </div>`;
+    // Show Summary Overlay & Loading State
+    if (summaryOverlay) summaryOverlay.classList.remove('hidden');
+    if (summaryContent) {
+        summaryContent.innerHTML = `
+            <div class="text-center text-muted" style="padding: 40px;">
+                <div class="loader"></div>
+                <p class="mt-2">Analizando sesión con IA...</p>
+                <p style="font-size: 0.8rem;">Considerando transcripción e imágenes del compañero.</p>
+            </div>`;
+    }
 
     try {
         const res = await fetch('/api/snapshot_analyze', {
@@ -325,17 +364,21 @@ async function uploadForAnalysis(audioBlob) {
 
         if (res.ok) {
             const data = await res.json();
-            currentSessionId = data.session_id; // Sync ID
-            currentAnalysisContext = data.full_text; // Store for chat
+            currentSessionId = data.session_id;
+            currentAnalysisContext = data.full_text;
 
-            // Render Markdown
+            // Render Markdown en el overlay
             summaryContent.innerHTML = marked.parse(data.summary);
-            log("✅ Análisis IA actualizado.");
+
+            // Habilitar el chat
+            btnToggleView.classList.remove('hidden');
+            log("✅ Análisis IA completado. Chat disponible.");
+
         } else {
-            summaryContent.innerHTML = `<p style="color: red;">Error en análisis: ${res.statusText}</p>`;
+            summaryContent.innerHTML = `<p style="color: red; padding: 20px;">Error en análisis: ${res.statusText}</p>`;
         }
     } catch (e) {
-        summaryContent.innerHTML = `<p style="color: red;">Error de red: ${e.message}</p>`;
+        summaryContent.innerHTML = `<p style="color: red; padding: 20px;">Error de red: ${e.message}</p>`;
     }
 }
 
@@ -360,24 +403,24 @@ function setupVisualizer(stream, audioContext) {
 function draw() {
     animationId = requestAnimationFrame(draw);
     analyser.getByteTimeDomainData(dataArray);
-    
+
     // Dark theme background
     ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    
+
     // Create gradient for the waveform
     const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
-    gradient.addColorStop(0, '#8957e5');    // Purple
-    gradient.addColorStop(0.5, '#a371f7');  // Light purple
-    gradient.addColorStop(1, '#2ea043');    // Green
-    
+    gradient.addColorStop(0, '#8957e5');
+    gradient.addColorStop(0.5, '#a371f7');
+    gradient.addColorStop(1, '#2ea043');
+
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = gradient;
     ctx.beginPath();
-    
+
     const sliceWidth = canvas.width * 1.0 / dataArray.length;
     let x = 0;
-    
+
     for (let i = 0; i < dataArray.length; i++) {
         const v = dataArray[i] / 128.0;
         const y = v * canvas.height / 2;
@@ -385,10 +428,10 @@ function draw() {
         else ctx.lineTo(x, y);
         x += sliceWidth;
     }
-    
+
     ctx.lineTo(canvas.width, canvas.height / 2);
     ctx.stroke();
-    
+
     // Add glow effect
     ctx.shadowBlur = 10;
     ctx.shadowColor = '#8957e5';
@@ -421,12 +464,6 @@ async function uploadAudio() {
 }
 
 // --- CHAT LOGIC ---
-
-if (btnCloseAnalysis) {
-    btnCloseAnalysis.onclick = () => {
-        if (analysisPanel) analysisPanel.classList.add('hidden');
-    };
-}
 
 btnSendChat.onclick = sendChatMessage;
 chatInput.onkeypress = (e) => {
@@ -472,23 +509,13 @@ async function sendChatMessage() {
 
 function appendMessage(role, text) {
     const div = document.createElement('div');
-    div.style.marginBottom = '10px';
-    div.style.padding = '10px';
-    div.style.borderRadius = '5px';
-    div.style.fontSize = '14px';
-    div.style.lineHeight = '1.4';
+    div.classList.add('msg', role);
 
     if (role === 'user') {
-        div.style.background = '#e1f5fe';
-        div.style.marginLeft = '20px';
-        div.style.border = '1px solid #b3e5fc';
         div.innerHTML = `<strong>Tú:</strong> ${text}`;
-        chatMessageHistory.push({ "role": "user", "content": text }); // Update history
+        chatMessageHistory.push({ "role": "user", "content": text });
     } else if (role === 'assistant') {
-        div.style.background = '#f3e5f5'; // Purple tint
-        div.style.marginRight = '20px';
-        div.style.border = '1px solid #e1bee7';
-        div.innerHTML = `<strong>IA:</strong> ${marked.parse(text)}`; // Parse markdown in chat too
+        div.innerHTML = `<strong>IA:</strong> ${marked.parse(text)}`;
         chatMessageHistory.push({ "role": "assistant", "content": text });
     } else {
         div.style.color = 'red';

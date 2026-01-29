@@ -96,6 +96,26 @@ def upload_image(session_id):
         print(f"[Companion] Imagen guardada: {filename}")
         return jsonify({'message': 'OK', 'file': filename}), 200
 
+def get_session_images(session_folder, max_images=10):
+    """
+    Obtiene las rutas de imágenes más recientes de una sesión.
+    Retorna una lista de rutas absolutas, limitada a max_images.
+    """
+    images = []
+    if os.path.exists(session_folder):
+        for f in os.listdir(session_folder):
+            if f.startswith("capture_") and f.endswith(".jpg"):
+                full_path = os.path.join(session_folder, f)
+                try:
+                    ts = int(f.replace("capture_", "").replace(".jpg", ""))
+                    images.append((ts, full_path))
+                except:
+                    pass
+    
+    # Ordenar por timestamp y tomar las más recientes
+    images.sort(key=lambda x: x[0], reverse=True)
+    return [img[1] for img in images[:max_images]]
+
 # --- RUTAS PRINCIPALES ---
 
 
@@ -133,8 +153,16 @@ def analyze_chat():
     history = data.get('history', []) 
     session_id = data.get('session_id')
     
-    # Use the new service
-    response_text = chat_with_context(context, history, message)
+    # Recolectar imágenes de la sesión para análisis multimodal
+    images = []
+    if session_id:
+        session_folder = os.path.join(app.config['UPLOAD_FOLDER'], session_id)
+        images = get_session_images(session_folder, max_images=5)
+        if images:
+            print(f"[Chat Multimodal] Analizando con {len(images)} imágenes")
+    
+    # Use the new service with images
+    response_text = chat_with_context(context, history, message, images=images)
     
     # Guardar Chat si hay session_id
     if session_id:
@@ -226,8 +254,13 @@ def snapshot_analyze():
         with open(transcript_path, 'r', encoding='utf-8') as f:
             markdown_content = f.read()
             
-        # Generar Resumen IA
-        summary = generate_session_summary(markdown_content)
+        # Recolectar imágenes para análisis multimodal
+        images = get_session_images(session_folder, max_images=8)
+        if images:
+            print(f"[Análisis Multimodal] Procesando {len(images)} imágenes")
+        
+        # Generar Resumen IA con imágenes
+        summary = generate_session_summary(markdown_content, images=images)
         
         # Guardar Resumen
         timestamp_str = time.strftime("%H%M%S")

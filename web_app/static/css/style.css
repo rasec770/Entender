@@ -10,7 +10,7 @@
     --bg-tertiary: #1c2128;
     --bg-surface: #21262d;
     --bg-elevated: #282e36;
-    
+
     /* Acentos */
     --accent-green: #2ea043;
     --accent-green-hover: #3fb950;
@@ -19,29 +19,29 @@
     --accent-blue: #58a6ff;
     --accent-red: #f85149;
     --accent-yellow: #d29922;
-    
+
     /* Texto */
     --text-primary: #e6edf3;
     --text-secondary: #8b949e;
     --text-muted: #6e7681;
-    
+
     /* Bordes */
     --border-default: #30363d;
     --border-muted: #21262d;
     --border-subtle: rgba(240, 246, 252, 0.1);
-    
+
     /* Shadows */
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
     --shadow-glow-green: 0 0 20px rgba(46, 160, 67, 0.3);
     --shadow-glow-purple: 0 0 20px rgba(137, 87, 229, 0.3);
-    
+
     /* Transiciones */
     --transition-fast: 0.15s ease;
     --transition-normal: 0.25s ease;
     --transition-slow: 0.4s ease;
-    
+
     /* Radios */
     --radius-sm: 4px;
     --radius-md: 8px;
@@ -50,7 +50,9 @@
 }
 
 /* Reset & Base */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
@@ -213,8 +215,15 @@ body {
 }
 
 @keyframes pulse-recording {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0.4); }
-    50% { box-shadow: 0 0 0 10px rgba(248, 81, 73, 0); }
+
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(248, 81, 73, 0.4);
+    }
+
+    50% {
+        box-shadow: 0 0 0 10px rgba(248, 81, 73, 0);
+    }
 }
 
 /* Botón Secundario (Detener) */
@@ -733,6 +742,7 @@ body {
         opacity: 0;
         transform: translateY(10px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
@@ -820,8 +830,15 @@ body {
 }
 
 @keyframes blink {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.3; }
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.3;
+    }
 }
 
 /* ========================================
@@ -832,7 +849,7 @@ body {
     .app-layout {
         grid-template-columns: 1fr;
     }
-    
+
     .sidebar {
         position: fixed;
         left: -300px;
@@ -842,16 +859,16 @@ body {
         z-index: 1000;
         transition: left var(--transition-normal);
     }
-    
+
     .sidebar.open {
         left: 0;
     }
-    
+
     .analysis-body {
         flex-direction: column;
         height: auto;
     }
-    
+
     .analysis-summary,
     .analysis-chat {
         border: none;
@@ -874,10 +891,21 @@ body {
     color: var(--text-muted);
 }
 
-.mt-1 { margin-top: 8px; }
-.mt-2 { margin-top: 16px; }
-.mb-1 { margin-bottom: 8px; }
-.mb-2 { margin-bottom: 16px; }
+.mt-1 {
+    margin-top: 8px;
+}
+
+.mt-2 {
+    margin-top: 16px;
+}
+
+.mb-1 {
+    margin-bottom: 8px;
+}
+
+.mb-2 {
+    margin-bottom: 16px;
+}
 
 /* Loader */
 .loader {
@@ -891,7 +919,9 @@ body {
 }
 
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 /* Scrollbar Global */
@@ -923,4 +953,210 @@ body {
 ::selection {
     background: rgba(88, 166, 255, 0.3);
     color: var(--text-primary);
+}
+
+/* ========================================
+   CHAT INTEGRADO EN ÁREA PRINCIPAL
+   ======================================== */
+
+/* Botón Toggle de Vista */
+.btn-toggle-view {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    margin-right: 12px;
+}
+
+.btn-toggle-view:hover {
+    background: var(--bg-elevated);
+    border-color: var(--accent-purple);
+}
+
+.btn-toggle-view.active {
+    background: linear-gradient(135deg, var(--accent-purple), #7c3aed);
+    color: white;
+    border-color: transparent;
+}
+
+/* Panel de Chat Integrado */
+.analysis-chat-integrated {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+}
+
+.chat-history-integrated {
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+    background: var(--bg-tertiary);
+}
+
+/* Overlay de Resumen */
+.summary-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.summary-overlay .summary-content {
+    flex: 1;
+    padding: 24px;
+    overflow-y: auto;
+    color: var(--text-primary);
+    line-height: 1.7;
+}
+
+.summary-overlay .summary-content h1,
+.summary-overlay .summary-content h2,
+.summary-overlay .summary-content h3 {
+    color: var(--text-primary);
+    margin-top: 16px;
+    margin-bottom: 12px;
+}
+
+.summary-overlay .summary-content h1 {
+    font-size: 1.4rem;
+    border-bottom: 1px solid var(--border-default);
+    padding-bottom: 8px;
+}
+
+.summary-overlay .summary-content h2 {
+    font-size: 1.1rem;
+    color: var(--accent-purple);
+}
+
+.summary-overlay .summary-content ul {
+    padding-left: 20px;
+}
+
+.summary-overlay .summary-content li {
+    margin-bottom: 8px;
+}
+
+.btn-close-summary {
+    margin: 16px;
+    padding: 12px 20px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: all var(--transition-fast);
+}
+
+.btn-close-summary:hover {
+    background: var(--bg-elevated);
+    border-color: var(--text-muted);
+}
+
+/* Hacer el área de transcripción relativa para el overlay */
+.transcription-area {
+    position: relative;
+}
+
+/* Mensajes del Chat en tema oscuro */
+.chat-history-integrated .msg {
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    margin-bottom: 12px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    animation: fadeIn 0.3s ease;
+}
+
+.chat-history-integrated .msg.user {
+    background: linear-gradient(135deg, var(--accent-blue), #1f6feb);
+    color: white;
+    margin-left: 40px;
+    border-bottom-right-radius: 4px;
+}
+
+.chat-history-integrated .msg.assistant {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    margin-right: 40px;
+    border: 1px solid var(--border-default);
+    border-bottom-left-radius: 4px;
+}
+
+/* Input de chat en área integrada */
+.analysis-chat-integrated .chat-input-area {
+    padding: 16px;
+    border-top: 1px solid var(--border-default);
+    display: flex;
+    gap: 10px;
+    background: var(--bg-secondary);
+}
+
+.analysis-chat-integrated .chat-input-area input {
+    flex: 1;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    color: var(--text-primary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    transition: all var(--transition-fast);
+}
+
+.analysis-chat-integrated .chat-input-area input:focus {
+    outline: none;
+    border-color: var(--accent-purple);
+    box-shadow: 0 0 0 3px rgba(137, 87, 229, 0.2);
+}
+
+.analysis-chat-integrated .chat-input-area input::placeholder {
+    color: var(--text-muted);
+}
+
+.analysis-chat-integrated .chat-input-area .btn-send {
+    padding: 0 20px;
+    background: linear-gradient(135deg, var(--accent-purple), #7c3aed);
+    color: white;
+    border: none;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-size: 1.2rem;
+    transition: all var(--transition-fast);
+}
+
+.analysis-chat-integrated .chat-input-area .btn-send:hover {
+    background: linear-gradient(135deg, var(--accent-purple-hover), var(--accent-purple));
+    box-shadow: var(--shadow-glow-purple);
 }
