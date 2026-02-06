@@ -956,7 +956,181 @@ body {
 }
 
 /* ========================================
-   CHAT INTEGRADO EN ÁREA PRINCIPAL
+   CONTENEDOR DE ANÁLISIS (CHAT + RESUMEN)
+   ======================================== */
+
+.analysis-container {
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    gap: 16px;
+    overflow: hidden;
+}
+
+.analysis-container.hidden {
+    display: none !important;
+}
+
+/* Panel individual (Chat o Resumen) */
+.analysis-chat-integrated,
+.summary-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    min-width: 0; /* Permite que flex funcione correctamente */
+}
+
+/* Header de cada panel */
+.panel-header {
+    background: linear-gradient(135deg, var(--accent-purple), #7c3aed);
+    color: white;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-default);
+}
+
+.panel-header h3 {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.panel-header .icon {
+    font-size: 1rem;
+}
+
+/* Panel de Chat Integrado */
+.analysis-chat-integrated .chat-history-integrated {
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+    background: var(--bg-tertiary);
+}
+
+/* Panel de Resumen */
+.summary-panel .summary-content {
+    flex: 1;
+    padding: 24px;
+    overflow-y: auto;
+    color: var(--text-primary);
+    line-height: 1.7;
+    background: var(--bg-secondary);
+}
+
+.summary-panel .summary-content h1,
+.summary-panel .summary-content h2,
+.summary-panel .summary-content h3 {
+    color: var(--text-primary);
+    margin-top: 16px;
+    margin-bottom: 12px;
+}
+
+.summary-panel .summary-content h1 {
+    font-size: 1.4rem;
+    border-bottom: 1px solid var(--border-default);
+    padding-bottom: 8px;
+}
+
+.summary-panel .summary-content h2 {
+    font-size: 1.1rem;
+    color: var(--accent-purple);
+}
+
+.summary-panel .summary-content ul {
+    padding-left: 20px;
+}
+
+.summary-panel .summary-content li {
+    margin-bottom: 8px;
+}
+
+/* Mensajes del Chat */
+.chat-history-integrated .msg {
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    margin-bottom: 12px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    animation: fadeIn 0.3s ease;
+}
+
+.chat-history-integrated .msg.user {
+    background: linear-gradient(135deg, var(--accent-blue), #1f6feb);
+    color: white;
+    margin-left: 40px;
+    border-bottom-right-radius: 4px;
+}
+
+.chat-history-integrated .msg.assistant {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    margin-right: 40px;
+    border: 1px solid var(--border-default);
+    border-bottom-left-radius: 4px;
+}
+
+/* Input de chat */
+.analysis-chat-integrated .chat-input-area {
+    padding: 16px;
+    border-top: 1px solid var(--border-default);
+    display: flex;
+    gap: 10px;
+    background: var(--bg-secondary);
+}
+
+.analysis-chat-integrated .chat-input-area input {
+    flex: 1;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    color: var(--text-primary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    transition: all var(--transition-fast);
+}
+
+.analysis-chat-integrated .chat-input-area input:focus {
+    outline: none;
+    border-color: var(--accent-purple);
+    box-shadow: 0 0 0 3px rgba(137, 87, 229, 0.2);
+}
+
+.analysis-chat-integrated .chat-input-area input::placeholder {
+    color: var(--text-muted);
+}
+
+.analysis-chat-integrated .chat-input-area .btn-send {
+    padding: 0 20px;
+    background: linear-gradient(135deg, var(--accent-purple), #7c3aed);
+    color: white;
+    border: none;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-size: 1.2rem;
+    transition: all var(--transition-fast);
+}
+
+.analysis-chat-integrated .chat-input-area .btn-send:hover {
+    background: linear-gradient(135deg, var(--accent-purple-hover), var(--accent-purple));
+    box-shadow: var(--shadow-glow-purple);
+}
+
+/* Responsive: en pantallas pequeñas, apilar verticalmente */
+@media (max-width: 900px) {
+    .analysis-container {
+        flex-direction: column;
+    }
+}
+
+/* ========================================
+   CHAT INTEGRADO EN ÁREA PRINCIPAL (LEGACY)
    ======================================== */
 
 /* Botón Toggle de Vista */

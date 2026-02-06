@@ -22,7 +22,7 @@ if __name__ == "__main__":
     local_ip = get_local_ip()
     port = 5000
     print("\n" + "="*50)
-    print(f" 🚀 SERVIDOR INICIADO")
+    print(" 🚀 SERVIDOR INICIADO")
     print(f" 💻 Acceso Local:   http://127.0.0.1:{port}")
     print(f" 📱 Acceso Red:     http://{local_ip}:{port}")
     print("="*50 + "\n")

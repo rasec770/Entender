@@ -144,49 +144,47 @@
 
             <!-- Área de Transcripción -->
             <div class="transcription-area">
-                <!-- Header de Transcripción -->
+                <!-- Header de Análisis -->
                 <div class="transcription-header">
                     <div class="transcription-title">
                         <span class="badge" id="view-badge">📝</span>
-                        <h2 id="view-title">Transcripción en Tiempo Real</h2>
+                        <h2 id="view-title">Análisis IA</h2>
                     </div>
                     <div class="transcription-provider">
-                        <button id="btn-toggle-view" class="btn-toggle-view hidden" title="Cambiar vista">
-                            💬 Ver Chat
-                        </button>
-                        <span id="provider-text">AssemblyAI v3</span>
+                        <span id="provider-text">AssemblyAI v3 + Claude 3.5</span>
                     </div>
                 </div>
 
-                <!-- Contenido de Transcripción (Vista por defecto) -->
-                <div class="transcription-content" id="transcription-content">
-                    <p class="transcription-placeholder">
-                        La transcripción aparecerá aquí cuando comiences a grabar...
-                    </p>
-                </div>
-
-                <!-- Panel de Chat IA (Oculto por defecto, reemplaza transcripción) -->
-                <div id="analysis-chat-panel" class="analysis-chat-integrated hidden">
-                    <div id="chat-history" class="chat-history-integrated">
-                        <div class="msg assistant">
-                            <em>Puedes hacer preguntas sobre la sesión aquí.</em>
+                <!-- Contenedor de Análisis (Chat + Resumen lado a lado) -->
+                <div id="analysis-container" class="analysis-container hidden">
+                    <!-- Panel de Chat IA -->
+                    <div id="analysis-chat-panel" class="analysis-chat-integrated">
+                        <div class="panel-header">
+                            <h3><span class="icon">💬</span> Chat IA</h3>
+                        </div>
+                        <div id="chat-history" class="chat-history-integrated">
+                            <div class="msg assistant">
+                                <em>Puedes hacer preguntas sobre la sesión aquí.</em>
+                            </div>
+                        </div>
+                        <div class="chat-input-area">
+                            <input type="text" id="chat-input" placeholder="Pregunta algo sobre la reunión...">
+                            <button id="btn-send-chat" class="btn-send">➤</button>
                         </div>
                     </div>
-                    <div class="chat-input-area">
-                        <input type="text" id="chat-input" placeholder="Pregunta algo sobre la reunión...">
-                        <button id="btn-send-chat" class="btn-send">➤</button>
-                    </div>
-                </div>
 
-                <!-- Resumen IA (Mostrado temporalmente durante carga) -->
-                <div id="summary-overlay" class="summary-overlay hidden">
-                    <div class="summary-content" id="summary-content">
-                        <div class="text-center text-muted" style="padding: 40px;">
-                            <div class="loader"></div>
-                            <p class="mt-2">Generando resumen...</p>
+                    <!-- Resumen IA -->
+                    <div id="summary-panel" class="summary-panel">
+                        <div class="panel-header">
+                            <h3><span class="icon">✨</span> Resumen del Análisis</h3>
+                        </div>
+                        <div class="summary-content" id="summary-content">
+                            <div class="text-center text-muted" style="padding: 40px;">
+                                <div class="loader"></div>
+                                <p class="mt-2">Presiona "Analizar" para generar un resumen...</p>
+                            </div>
                         </div>
                     </div>
-                    <button id="btn-close-summary" class="btn-close-summary">✕ Cerrar Resumen</button>
                 </div>
             </div>
         </main>

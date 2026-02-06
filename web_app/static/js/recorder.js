@@ -17,13 +17,11 @@ const qrImage = document.getElementById('qr-image');
 const connInfo = document.getElementById('conn-info');
 const manualUrlSpan = document.getElementById('manual-url');
 
-// Analysis Elements - Nueva estructura integrada
-const transcriptionContent = document.getElementById('transcription-content');
+// Analysis Elements - Nueva estructura integrada lado a lado
+const analysisContainer = document.getElementById('analysis-container');
 const analysisChatPanel = document.getElementById('analysis-chat-panel');
-const summaryOverlay = document.getElementById('summary-overlay');
+const summaryPanel = document.getElementById('summary-panel');
 const summaryContent = document.getElementById('summary-content');
-const btnCloseSummary = document.getElementById('btn-close-summary');
-const btnToggleView = document.getElementById('btn-toggle-view');
 const viewBadge = document.getElementById('view-badge');
 const viewTitle = document.getElementById('view-title');
 const chatInput = document.getElementById('chat-input');
@@ -32,7 +30,6 @@ const chatHistory = document.getElementById('chat-history');
 
 let currentAnalysisContext = "";
 let chatMessageHistory = [];
-let isShowingChat = false;
 
 // Device Selection
 const micSelect = document.getElementById('mic-select');
@@ -133,19 +130,23 @@ btnRecord.onclick = async () => {
     // Reset Analysis
     currentAnalysisContext = "";
     chatMessageHistory = [];
-    isShowingChat = false;
 
-    // UI Reset - Integrated Analysis
-    if (analysisChatPanel) analysisChatPanel.classList.add('hidden');
-    if (transcriptionContent) transcriptionContent.classList.remove('hidden');
-    if (summaryOverlay) summaryOverlay.classList.add('hidden');
-    if (btnToggleView) btnToggleView.classList.add('hidden');
+    // UI Reset - Ocultar contenedor de análisis al inicio
+    if (analysisContainer) analysisContainer.classList.add('hidden');
 
     viewBadge.textContent = "📝";
-    viewTitle.textContent = "Transcripción en Tiempo Real";
+    viewTitle.textContent = "Análisis IA";
 
     if (chatHistory) {
         chatHistory.innerHTML = '<div class="msg assistant"><em>Puedes hacer preguntas sobre la sesión aquí.</em></div>';
+    }
+    
+    if (summaryContent) {
+        summaryContent.innerHTML = `
+            <div class="text-center text-muted" style="padding: 40px;">
+                <div class="loader"></div>
+                <p class="mt-2">Presiona "Analizar" para generar un resumen...</p>
+            </div>`;
     }
 
     let micStream = null;
@@ -273,34 +274,7 @@ async function performSnapshotAnalysis() {
     uploadForAnalysis(audioBlob);
 }
 
-// Botón Toggle de Vista (Chat vs Transcripción)
-if (btnToggleView) {
-    btnToggleView.onclick = () => {
-        isShowingChat = !isShowingChat;
-        if (isShowingChat) {
-            transcriptionContent.classList.add('hidden');
-            analysisChatPanel.classList.remove('hidden');
-            btnToggleView.textContent = "📝 Ver Transcripción";
-            btnToggleView.classList.add('active');
-            viewBadge.textContent = "💬";
-            viewTitle.textContent = "Chat de Análisis IA";
-        } else {
-            transcriptionContent.classList.remove('hidden');
-            analysisChatPanel.classList.add('hidden');
-            btnToggleView.textContent = "💬 Ver Chat";
-            btnToggleView.classList.remove('active');
-            viewBadge.textContent = "📝";
-            viewTitle.textContent = "Transcripción en Tiempo Real";
-        }
-    };
-}
-
-// Botón Cerrar Resumen
-if (btnCloseSummary) {
-    btnCloseSummary.onclick = () => {
-        summaryOverlay.classList.add('hidden');
-    };
-}
+// (Los botones toggle y cerrar fueron eliminados - ahora chat y resumen se muestran juntos lado a lado)
 
 async function captureAndUploadScreenshot(videoTrack) {
     try {
@@ -345,8 +319,10 @@ async function uploadForAnalysis(audioBlob) {
     if (currentSessionId) formData.append('session_id', currentSessionId);
     if (recordingStartTime) formData.append('start_time', recordingStartTime);
 
-    // Show Summary Overlay & Loading State
-    if (summaryOverlay) summaryOverlay.classList.remove('hidden');
+    // Mostrar contenedor de análisis (chat + resumen lado a lado)
+    if (analysisContainer) analysisContainer.classList.remove('hidden');
+    
+    // Mostrar estado de carga en el panel de resumen
     if (summaryContent) {
         summaryContent.innerHTML = `
             <div class="text-center text-muted" style="padding: 40px;">
@@ -367,12 +343,10 @@ async function uploadForAnalysis(audioBlob) {
             currentSessionId = data.session_id;
             currentAnalysisContext = data.full_text;
 
-            // Render Markdown en el overlay
+            // Render Markdown en el panel de resumen
             summaryContent.innerHTML = marked.parse(data.summary);
 
-            // Habilitar el chat
-            btnToggleView.classList.remove('hidden');
-            log("✅ Análisis IA completado. Chat disponible.");
+            log("✅ Análisis IA completado. Chat y resumen disponibles.");
 
         } else {
             summaryContent.innerHTML = `<p style="color: red; padding: 20px;">Error en análisis: ${res.statusText}</p>`;
