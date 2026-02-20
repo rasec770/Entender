@@ -270,7 +270,7 @@ def snapshot_analyze():
         try:
              with open(summary_path, 'w', encoding='utf-8') as f:
                  f.write(f"# Análisis de Avance ({timestamp_str})\n\n")
-                 f.write(summary)
+                 f.write(summary) #type: ignore
              print(f"Resumen guardado en: {summary_path}")
         except Exception as e:
             print(f"Error saving summary: {e}")

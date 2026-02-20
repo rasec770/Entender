@@ -1,6 +1,7 @@
 import os
 import httpx
 from openai import OpenAI
+from openai.types.chat import ChatCompletionMessageParam
 
 from ..config.settings import OPENROUTER_API_KEY
 
@@ -25,7 +26,7 @@ def analizar_transcripcion(archivo_md):
         print(f"Error al leer el archivo: {e}")
         return
 
-    print("Enviando a OpenRouter (Claude 3.5 Sonnet)...")
+    print("Enviando a OpenRouter (Claude Sonnet 4.5)...")
     
     prompt_sistema = """
     Eres un asistente experto en análisis de reuniones y clases. 
@@ -40,14 +41,14 @@ def analizar_transcripcion(archivo_md):
     Después de este resumen, el usuario podrá hacerte preguntas adicionales sobre el contenido.
     """
 
-    mensajes = [
+    mensajes: list[ChatCompletionMessageParam] = [
         {"role": "system", "content": prompt_sistema},
         {"role": "user", "content": f"Aquí está el contenido de la sesión para analizar:\n\n{contenido}"}
     ]
 
     try:
         response = client.chat.completions.create(
-            model="anthropic/claude-3.5-sonnet",
+            model="anthropic/claude-sonnet-4.5",
             messages=mensajes,
             extra_headers={
                 "HTTP-Referer": "https://localhost",
@@ -55,13 +56,13 @@ def analizar_transcripcion(archivo_md):
             }
         )
         
-        resultado_inicial = response.choices[0].message.content
+        resultado_inicial = response.choices[0].message.content or ""
         mensajes.append({"role": "assistant", "content": resultado_inicial})
-        
+
         print("\n=== RESUMEN DE LA SESIÓN ===")
         print(resultado_inicial)
         print("============================\n")
-        
+
         nombre_analisis = archivo_md.replace(".md", "_analisis.md")
         with open(nombre_analisis, "w", encoding="utf-8") as f:
             f.write(resultado_inicial)
@@ -85,11 +86,11 @@ def analizar_transcripcion(archivo_md):
             try:
                 print("Pensando...")
                 chat_response = client.chat.completions.create(
-                    model="anthropic/claude-3.5-sonnet",
+                    model="anthropic/claude-sonnet-4.5",
                     messages=mensajes
                 )
                 
-                respuesta_ia = chat_response.choices[0].message.content
+                respuesta_ia = chat_response.choices[0].message.content or ""
                 print(f"\nIA: {respuesta_ia}")
                 mensajes.append({"role": "assistant", "content": respuesta_ia})
                 

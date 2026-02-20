@@ -55,7 +55,7 @@ def transcribe_audio(file_path, screenshots=None, output_folder=None):
                     if words_text:
                         f.write(" ".join(words_text) + "\n\n")
             else:
-                f.write(transcript.text + "\n\n")
+                f.write(transcript.text + "\n\n") #type: ignore
 
             while ss_index < len(ss_list):
                 ms_time, ss_name = ss_list[ss_index]
