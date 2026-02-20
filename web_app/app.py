@@ -9,7 +9,7 @@ from src.config.settings import OPENROUTER_API_KEY
 from src.analysis.service import generate_session_summary, chat_with_context  # NEW IMPORT
 from openai import OpenAI
 import httpx
-import qrcode
+import qrcode #type: ignore
 from io import BytesIO
 import time
 import socket
@@ -74,7 +74,7 @@ def generate_qr(url):
     img_io.seek(0)
     return send_file(img_io, mimetype='image/png')
 
-@app.route('/api/session/<session_id>/image', methods=['POST'])
+@app.route('/api/session/<session_id>/image', methods=['POST']) #type: ignore
 def upload_image(session_id):
     if 'image' not in request.files:
         return jsonify({'error': 'No image'}), 400
@@ -109,9 +109,9 @@ def get_session_images(session_folder, max_images=10):
                 try:
                     ts = int(f.replace("capture_", "").replace(".jpg", ""))
                     images.append((ts, full_path))
-                except:
+                except ValueError:
                     pass
-    
+
     # Ordenar por timestamp y tomar las más recientes
     images.sort(key=lambda x: x[0], reverse=True)
     return [img[1] for img in images[:max_images]]
@@ -215,9 +215,9 @@ def process_audio_upload(request_obj, is_snapshot=False):
                 ts = int(f.replace("capture_", "").replace(".jpg", ""))
                 full_path = f 
                 existing_images.append((ts, full_path))
-            except:
+            except ValueError:
                 pass
-    
+
     # Calcular tiempos relativos
     final_screenshots = []
     if start_time:
@@ -227,7 +227,7 @@ def process_audio_upload(request_obj, is_snapshot=False):
                 rel_time = img_ts - start_ts
                 if rel_time >= 0:
                     final_screenshots.append((rel_time, img_name))
-        except:
+        except ValueError:
              final_screenshots = existing_images
     else:
         final_screenshots = existing_images
