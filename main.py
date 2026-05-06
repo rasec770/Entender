@@ -1,6 +1,5 @@
 import sys
 import time
-import os
 
 if sys.platform == 'win32':
     import codecs

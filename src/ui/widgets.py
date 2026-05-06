@@ -1,7 +1,102 @@
 import customtkinter as ctk
 import array
+from collections import deque
 
 from ..audio.visualizer import get_amplitude_bar as get_ascii_bar
+
+
+class WaveformVisualizer(ctk.CTkFrame):
+    """Multi-channel real-time oscilloscope. Each named channel has its own
+    rolling buffer and is drawn in its own color on the same canvas."""
+
+    def __init__(self, master, channels=None, title="🌊 Onda en vivo",
+                 width=480, height=180, buffer_size=2048, **kwargs):
+        super().__init__(master, fg_color="#1a1a1a", corner_radius=8, **kwargs)
+        # channels: list of (key, label, color)
+        self.channels = channels or [
+            ("system", "🔊 Sistema", "#38bdf8"),
+            ("mic",    "🎤 Micrófono", "#22c55e"),
+        ]
+        self.title = title
+        self.width = width
+        self.height = height
+        self.buffer_size = buffer_size
+        self.buffers = {key: deque(maxlen=buffer_size) for key, _, _ in self.channels}
+        self.create_widgets()
+
+    def create_widgets(self):
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", padx=8, pady=(6, 2))
+
+        ctk.CTkLabel(
+            header,
+            text=self.title,
+            font=("Arial", 11, "bold"),
+            text_color="#aaaaaa"
+        ).pack(side="left")
+
+        # Color legend on the right
+        legend = ctk.CTkFrame(header, fg_color="transparent")
+        legend.pack(side="right")
+        for _, label, color in self.channels:
+            ctk.CTkLabel(
+                legend,
+                text=f"●  {label}",
+                font=("Arial", 10, "bold"),
+                text_color=color
+            ).pack(side="left", padx=6)
+
+        self.canvas = ctk.CTkCanvas(
+            self,
+            width=self.width,
+            height=self.height,
+            highlightthickness=0,
+            bg="#0d0d0d"
+        )
+        self.canvas.pack(padx=8, pady=(0, 8), fill="x")
+
+    def push_samples(self, channel_key, samples):
+        """Append new int16 samples to the named channel's rolling buffer."""
+        if channel_key in self.buffers:
+            self.buffers[channel_key].extend(samples)
+
+    def clear(self):
+        for buf in self.buffers.values():
+            buf.clear()
+        self.canvas.delete("all")
+
+    def redraw(self):
+        self.canvas.delete("all")
+        cw = self.canvas.winfo_width() or self.width
+        ch = self.canvas.winfo_height() or self.height
+        mid = ch / 2
+
+        # Center reference line
+        self.canvas.create_line(0, mid, cw, mid, fill="#222222")
+
+        for key, _label, color in self.channels:
+            buf = self.buffers[key]
+            if not buf:
+                continue
+
+            n = len(buf)
+            step = max(1, n // cw)
+            num_points = max(1, n // step)
+            x_step = cw / num_points
+
+            points = []
+            x = 0.0
+            for i in range(0, n, step):
+                sample = buf[i]
+                y = mid - (sample / 32768.0) * (mid * 0.9)
+                points.append(x)
+                points.append(y)
+                x += x_step
+                if x > cw:
+                    break
+
+            if len(points) >= 4:
+                self.canvas.create_line(*points, fill=color, width=1)
 
 
 class AudioVisualizer(ctk.CTkFrame):

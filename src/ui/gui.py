@@ -10,7 +10,7 @@ import customtkinter as ctk #type: ignore
 import pyaudiowpatch as pyaudio #type: ignore
 from PIL import ImageGrab, Image, ImageTk
 
-from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList
+from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList, WaveformVisualizer
 from ..audio.devices import list_audio_devices
 from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone, test_dual_channels
 from ..audio.processor import combine_frames
@@ -38,6 +38,9 @@ class EntenderGUI(ctk.CTk):
         self.companion_session_id: str | None = None
         self.companion_known_files: set[str] = set()
         self._companion_qr_image = None
+        self.preview_active = False
+        self.preview_streams = []
+        self.preview_thread = None
         self.create_widgets()
         self.load_sessions()
         self.bind_keyboard_shortcuts()
@@ -219,6 +222,36 @@ class EntenderGUI(ctk.CTk):
             text_color="#888888"
         )
         self.session_info_label.pack(pady=(0, 30))
+
+        # 1.5. Live waveform (system + mic in single canvas)
+        wave_section = ctk.CTkFrame(self.recording_content, fg_color="transparent")
+        wave_section.pack(fill="x", pady=(0, 20))
+
+        wave_header = ctk.CTkFrame(wave_section, fg_color="transparent")
+        wave_header.pack(fill="x", pady=(0, 5))
+
+        ctk.CTkLabel(
+            wave_header,
+            text="ATAJOS DE PREVIEW",
+            font=("Arial", 10, "bold"),
+            text_color="#666666",
+            anchor="w"
+        ).pack(side="left")
+
+        self.preview_btn = ctk.CTkButton(
+            wave_header,
+            text="▶ Preview",
+            width=100,
+            height=26,
+            fg_color="#2c5282",
+            hover_color="#3182ce",
+            font=("Arial", 11),
+            command=self.toggle_preview
+        )
+        self.preview_btn.pack(side="right")
+
+        self.waveform = WaveformVisualizer(wave_section, height=160)
+        self.waveform.pack(fill="x")
 
         # 2. Stats / Dashboard
         stats_frame = ctk.CTkFrame(self.recording_content, fg_color="transparent")
@@ -555,11 +588,18 @@ class EntenderGUI(ctk.CTk):
         self.session_list.set_sessions(sessions)
     
     def start_recording(self):
+        # Stop preview first so it releases the audio streams
+        if self.preview_active:
+            self._stop_preview()
+            if self.preview_thread:
+                self.preview_thread.join(timeout=2)
+
         self.recording = True
         self.frames = []
         self.screenshots_log = []
         self.screenshot_counter = 1
         self.start_time = time.time()
+        self.waveform.clear()
         
         self.folder = get_folder_name()
         self.selected_mic = self.mic_selector.get_selected_device()
@@ -598,6 +638,7 @@ class EntenderGUI(ctk.CTk):
     def update_gui_visuals(self):
         if self.recording:
             self.audio_visualizer.update_level(self.current_mic_level)
+            self.waveform.redraw()
             self.update_time_label_only()
             self.after(50, self.update_gui_visuals)
 
@@ -651,15 +692,20 @@ class EntenderGUI(ctk.CTk):
                 try:
                     system_data = system_stream.read(CHUNK_SIZE, exception_on_overflow=False)
                     mic_data = mic_stream.read(CHUNK_SIZE, exception_on_overflow=False)
-                    
+
                     combined_frame = combine_frames(system_data, mic_data, system_channels, mic_channels)
                     self.frames.append(combined_frame)
-                    
-                    # Calcular nivel sin actualizar UI directamente
+
+                    # Calcular nivel y alimentar waveforms (sin tocar UI desde este hilo)
                     mic_samples = array.array('h', mic_data)
+                    sys_samples = array.array('h', system_data)
                     if mic_samples:
                         self.current_mic_level = sum(abs(sample) for sample in mic_samples) / len(mic_samples)
-                    
+                        # Take first channel only for waveform clarity
+                        self.waveform.push_samples("mic", mic_samples[::max(1, mic_channels)])
+                    if sys_samples:
+                        self.waveform.push_samples("system", sys_samples[::max(1, system_channels)])
+
                 except Exception as e:
                     print(f"Error leyendo streams: {e}")
                     break
@@ -1189,8 +1235,94 @@ class EntenderGUI(ctk.CTk):
                 print(f"Error sondeando carpeta companion: {e}")
         self.after(1000, self._poll_companion_uploads)
 
+    def toggle_preview(self):
+        if self.recording:
+            return  # No preview while recording — the recorder feeds the waveforms directly
+        if self.preview_active:
+            self._stop_preview()
+        else:
+            self._start_preview()
+
+    def _start_preview(self):
+        self.preview_active = True
+        self.preview_btn.configure(text="⏹ Stop Preview", fg_color="#7a1f1f", hover_color="#a02828")
+        self.preview_thread = threading.Thread(target=self._preview_loop, daemon=True)
+        self.preview_thread.start()
+        self._update_preview_visuals()
+
+    def _stop_preview(self):
+        self.preview_active = False
+        self.preview_btn.configure(text="▶ Preview", fg_color="#2c5282", hover_color="#3182ce")
+
+    def _update_preview_visuals(self):
+        if self.preview_active:
+            self.waveform.redraw()
+            self.after(50, self._update_preview_visuals)
+
+    def _preview_loop(self):
+        with pyaudio.PyAudio() as p:
+            try:
+                wasapi_info = p.get_host_api_info_by_type(pyaudio.paWASAPI)
+
+                system_dev = p.get_device_info_by_index(wasapi_info["defaultOutputDevice"])
+                if not system_dev["isLoopbackDevice"]:
+                    for lb in p.get_loopback_device_info_generator():
+                        if system_dev["name"] in lb["name"]:
+                            system_dev = lb
+                            break
+
+                selected_mic = self.mic_selector.get_selected_device()
+                mic_dev = selected_mic if selected_mic else p.get_device_info_by_index(wasapi_info["defaultInputDevice"])
+
+                RATE = int(system_dev['defaultSampleRate'])
+                system_channels = int(system_dev["maxInputChannels"])
+                mic_channels = int(mic_dev["maxInputChannels"])
+
+                system_stream = p.open(
+                    format=pyaudio.paInt16, channels=system_channels, rate=RATE,
+                    input=True, input_device_index=system_dev["index"],
+                    frames_per_buffer=CHUNK_SIZE
+                )
+                mic_stream = p.open(
+                    format=pyaudio.paInt16, channels=mic_channels, rate=RATE,
+                    input=True, input_device_index=mic_dev["index"],
+                    frames_per_buffer=CHUNK_SIZE
+                )
+                self.preview_streams = [system_stream, mic_stream]
+
+                while self.preview_active and not self.recording:
+                    try:
+                        sys_data = system_stream.read(CHUNK_SIZE, exception_on_overflow=False)
+                        mic_data = mic_stream.read(CHUNK_SIZE, exception_on_overflow=False)
+                        sys_samples = array.array('h', sys_data)
+                        mic_samples = array.array('h', mic_data)
+                        if sys_samples:
+                            self.waveform.push_samples("system", sys_samples[::max(1, system_channels)])
+                        if mic_samples:
+                            self.waveform.push_samples("mic", mic_samples[::max(1, mic_channels)])
+                            self.current_mic_level = sum(abs(s) for s in mic_samples) / len(mic_samples)
+                    except Exception as e:
+                        print(f"Error en preview: {e}")
+                        break
+
+                for s in self.preview_streams:
+                    try:
+                        s.stop_stream()
+                        s.close()
+                    except Exception:
+                        pass
+                self.preview_streams = []
+            except Exception as e:
+                print(f"Error abriendo streams de preview: {e}")
+                self.preview_active = False
+                self.after(0, lambda: self.preview_btn.configure(
+                    text="▶ Preview", fg_color="#2c5282", hover_color="#3182ce"
+                ))
+
     def _on_close(self):
         try:
+            self.preview_active = False
+            self.recording = False
             if self.companion_server:
                 self.companion_server.stop()
         except Exception:
