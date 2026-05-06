@@ -26,7 +26,7 @@ def analizar_transcripcion(archivo_md):
         print(f"Error al leer el archivo: {e}")
         return
 
-    print("Enviando a OpenRouter (Claude Sonnet 4.5)...")
+    print("Enviando a OpenRouter (Claude Sonnet 4.6)...")
     
     prompt_sistema = """
     Eres un asistente experto en análisis de reuniones y clases. 
@@ -48,7 +48,7 @@ def analizar_transcripcion(archivo_md):
 
     try:
         response = client.chat.completions.create(
-            model="anthropic/claude-sonnet-4.5",
+            model="anthropic/claude-sonnet-4.6",
             messages=mensajes,
             extra_headers={
                 "HTTP-Referer": "https://localhost",
@@ -86,7 +86,7 @@ def analizar_transcripcion(archivo_md):
             try:
                 print("Pensando...")
                 chat_response = client.chat.completions.create(
-                    model="anthropic/claude-sonnet-4.5",
+                    model="anthropic/claude-sonnet-4.6",
                     messages=mensajes
                 )
                 

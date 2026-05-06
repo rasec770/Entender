@@ -114,7 +114,7 @@ def generate_session_summary(markdown_content, images=None):
 
     try:
         response = client.chat.completions.create(
-            model="moonshotai/kimi-k2.5",
+            model="moonshotai/kimi-k2.6",
             messages=messages,
             extra_headers={
                 "HTTP-Referer": "https://entender.app",
@@ -160,7 +160,7 @@ def chat_with_context(context, history, new_question, images=None):
 
     try:
         response = client.chat.completions.create(
-            model="moonshotai/kimi-k2.5",
+            model="moonshotai/kimi-k2.6",
             messages=messages
         )
         return response.choices[0].message.content

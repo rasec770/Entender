@@ -1,7 +1,7 @@
-assemblyai==0.48.4
+assemblyai==0.64.0
 certifi
 keyboard==0.13.5
-openai==2.15.0
+openai==2.35.0
 Pillow==12.1.0
 PyAudioWPatch==0.2.12.7
 python-dotenv==1.2.1

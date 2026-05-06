@@ -19,7 +19,7 @@ def transcribe_audio(file_path, screenshots=None, output_folder=None):
         punctuate=True,
         language_code="es"
     )
-    config.speech_models = ["universal"]
+    config.speech_models = ["universal-3-pro", "universal-2"]
     transcriber = aai.Transcriber(config=config)
     
     try:
