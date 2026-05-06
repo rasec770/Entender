@@ -16,9 +16,9 @@ if exist "env\Scripts\activate.bat" (
     exit /b 1
 )
 
-echo Ejecutando servidor web...
+echo Ejecutando aplicacion de escritorio...
 echo ---------------------------------------------------
-python run_web.py
+python main.py
 echo ---------------------------------------------------
 
 if %ERRORLEVEL% NEQ 0 (

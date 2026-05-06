@@ -1,87 +1,75 @@
-# ENTENDER - Sistema de Grabación y Transcripción (Versión Web)
+# ENTENDER - Aplicación de Escritorio para PC
 
-**ENTENDER** ha evolucionado a una aplicación web moderna que permite la grabación dual de audio (sistema + micrófono), ideal para reuniones y clases. Ahora incluye un **Modo Compañero** para usar tu smartphone como cámara auxiliar sincronizada.
-
----
-
-## 🚀 Características Principales (Web App)
-
-*   **🌐 Acceso Universal**: Úsalo desde cualquier navegador moderno en tu PC.
-*   **🎙️ Grabación Dual (WebRTC)**:
-    *   **Dual Mode**: Captura simultánea de tu micrófono y el audio del sistema (compartiendo pantalla).
-    *   **Visualizador en Tiempo Real**: Confirma que el audio entra correctamente antes de grabar.
-*   **📱 Modo Compañero (Móvil)**:
-    *   Escanéa un **Código QR** en pantalla para conectar tu celular.
-    *   Toma fotos de pizarras o notas con tu móvil; se subirán y sincronizarán automáticamente con la grabación.
-*   **⌨️ Atajos de Escritorio**:
-    *   `Ctrl + E`: Captura instantánea de tu pantalla (screenshot) mientras grabas.
-    *   `Ctrl + Q`: Detener la grabación rápidamente.
-*   **📝 Transcripción y Análisis IA**:
-    *   Transcripción precisa con **AssemblyAI**.
-    *   Chat interactivo con **OpenRouter (Claude 3.5)** para interrogar a tus grabaciones.
+**ENTENDER** es una aplicación nativa de escritorio (Windows) para grabar audio dual (sistema + micrófono), capturar pantalla, transcribir con AssemblyAI y analizar con IA. Incluye un **Modo Compañero** opcional para usar tu smartphone como cámara auxiliar.
 
 ---
 
-## 📂 Instalación y Ejecución
+## 🚀 Características
 
-### 1. Preparación
-Asegúrate de tener un entorno virtual activo:
+- **🎙️ Grabación dual**: captura simultánea del audio del sistema y el micrófono (WASAPI loopback).
+- **🖥️ GUI de escritorio**: interfaz moderna con CustomTkinter (sidebar, pestañas Grabación / Modo Compañero / Sesiones / Pruebas).
+- **📸 Capturas locales**: tecla `P` durante la grabación; visibles en la pestaña principal.
+- **📱 Modo Compañero**: el celular se conecta vía QR (red WiFi local) y manda fotos que se integran a la sesión activa.
+- **📝 Transcripción IA**: AssemblyAI + análisis con OpenRouter (Claude).
+- **⌨️ CLI alternativo**: `python main.py --cli` para usar el menú de consola legacy.
+
+---
+
+## 📂 Instalación
+
+### 1. Entorno virtual
 ```bash
 python -m venv env
 .\env\Scripts\activate
 ```
 
-### 2. Instalar Dependencias
-Instala las librerías necesarias para la versión web:
+### 2. Dependencias
 ```bash
-pip install -r web_app/requirements.txt
+pip install -r requirements.txt
 ```
 
-### 3. Configuración (.env)
-Crea un archivo `.env` en la raíz con tus claves (si no existe):
+### 3. Variables de entorno
+Crea `.env` en la raíz:
 ```env
 ASSEMBLYAI_API_KEY=tu_clave
 OPENROUTER_API_KEY=tu_clave
 ```
 
-### 4. Lanzar la Aplicación
-Ejecuta el servidor web, que estará disponible en tu red local:
-```bash
-python run_web.py
-```
-Verás algo como:
-```
- 🚀 SERVIDOR INICIADO
- 💻 Acceso Local:   http://127.0.0.1:5000
- 📱 Acceso Red:     http://192.168.1.X:5000
-```
+### 4. Lanzar
+- **GUI (default):** doble clic en `iniciar_app.bat` o `python main.py`.
+- **CLI:** `python main.py --cli`.
+- **Otros flags:** `--test`, `--devices`, `--select-mic`, `--visualize`, `--analyze`.
 
 ---
 
-## 📖 Guía de Uso del Modo Compañero
+## 📱 Cómo usar el Modo Compañero
 
-1.  **Abre la Web** en tu PC (`http://127.0.0.1:5000`).
-2.  Haz clic en **"Activar Cámara Móvil"** para generar el QR.
-3.  **Escanea el QR** con tu celular (asegúrate de estar en el mismo WiFi).
-4.  En el PC, selecciona **"🎙️+🖥️ Dual"**, elige tu micrófono y comparte la pantalla (marcando "Compartir audio").
-5.  Pulsa **GRABAR**.
-6.  Durante la sesión:
-    *   Usa el móvil para tomar fotos.
-    *   Usa `Ctrl+E` en PC para capturar slides.
-7.  Al finalizar, pulsa **DETENER**. Se procesarán el audio y las imágenes juntos.
+1. Abre la app y entra a la pestaña **"Modo Compañero"**.
+2. Pulsa **"📱 Modo Compañero"** en el sidebar para iniciar el servidor local.
+3. Escanea el QR con tu celular (mismo WiFi que el PC).
+4. Vuelve a la pestaña **"Grabación"** y pulsa **"▶ INICIAR GRABACIÓN"**.
+5. Las fotos que tomes desde el celular se copian automáticamente a la carpeta de la sesión y se incluyen en la transcripción.
+6. Al detener, el contador de fotos del móvil se resetea para la siguiente sesión.
 
 ---
 
-## 🏗️ Estructura Web
+## 🏗️ Estructura
 
 ```
 3_Entender/
-├── web_app/
-│   ├── app.py          # Backend Flask (API, Uploads, QR)
-│   ├── templates/      # HTML (index, companion, sessions)
-│   ├── static/         # JS (WebAudio recorder, visualizer) y CSS
-│   └── requirements.txt
-├── run_web.py          # Script de inicio
-├── uploads/            # Carpetas de sesión (Audio + Markdown + Imágenes)
-└── src/                # Lógica core reutilizada (Transcription, Analysis)
+├── main.py                 # Entry point (GUI por default, --cli para consola)
+├── iniciar_app.bat         # Atajo Windows
+├── requirements.txt
+├── analizar.py             # Re-analizar sesión existente
+├── uploads/                # Sesiones del Modo Compañero (antes de iniciar grabación)
+├── sesion_YYYYMMDD_*/      # Carpetas de sesiones grabadas
+└── src/
+    ├── audio/              # Grabación, dispositivos, visualizador
+    ├── transcription/      # AssemblyAI
+    ├── analysis/           # Chat IA + resumen
+    ├── companion/          # Servidor Flask local para Modo Compañero
+    │   ├── server.py
+    │   └── templates/companion.html
+    ├── config/             # SSL, settings
+    └── ui/                 # GUI (CustomTkinter), menús CLI, widgets
 ```

@@ -1,4 +1,6 @@
+import io
 import os
+import secrets
 import threading
 import time
 import datetime
@@ -6,7 +8,7 @@ import array
 
 import customtkinter as ctk #type: ignore
 import pyaudiowpatch as pyaudio #type: ignore
-from PIL import ImageGrab
+from PIL import ImageGrab, Image, ImageTk
 
 from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList
 from ..audio.devices import list_audio_devices
@@ -14,12 +16,13 @@ from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone
 from ..audio.processor import combine_frames
 from ..transcription.transcriber import transcribe_audio
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
+from ..companion.server import CompanionServer
 
 
 class EntenderGUI(ctk.CTk):
     def __init__(self):
         super().__init__()
-        
+
         self.setup_window()
         self.setup_theme()
         self.recording = False
@@ -30,9 +33,15 @@ class EntenderGUI(ctk.CTk):
         self.start_time = None
         self.streams = []
         self.current_mic_level = 0
+        self.companion_server: CompanionServer | None = None
+        self.companion_url: str | None = None
+        self.companion_session_id: str | None = None
+        self.companion_known_files: set[str] = set()
+        self._companion_qr_image = None
         self.create_widgets()
         self.load_sessions()
         self.bind_keyboard_shortcuts()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
     
     def setup_window(self):
         self.title("ENTENDER - Sistema de Grabación")
@@ -158,6 +167,16 @@ class EntenderGUI(ctk.CTk):
             command=self.analyze_session
         )
         self.analyze_btn.pack(pady=5, fill="x")
+
+        self.companion_btn = ctk.CTkButton(
+            bottom_frame,
+            text="📱 Modo Compañero",
+            fg_color="#5b21b6",
+            hover_color="#7c3aed",
+            height=30,
+            command=self.toggle_companion_mode
+        )
+        self.companion_btn.pack(pady=5, fill="x")
     
     def create_main_content(self):
         self.main_content = ctk.CTkFrame(self)
@@ -167,10 +186,12 @@ class EntenderGUI(ctk.CTk):
         tabs.pack(fill="both", expand=True)
         
         self.tab_recording = tabs.add("Grabación")
+        self.tab_companion = tabs.add("Modo Compañero")
         self.tab_sessions = tabs.add("Sesiones")
         self.tab_tests = tabs.add("Pruebas")
-        
+
         self.create_recording_tab()
+        self.create_companion_tab()
         self.create_sessions_tab()
         self.create_tests_tab()
     
@@ -270,10 +291,85 @@ class EntenderGUI(ctk.CTk):
                           lambda: self.extract_snapshot() if self.recording else None)
         create_action_card(actions_frame, "Ctrl+Q", "Detener", self.stop_recording, color="#aa3333")
     
+    def create_companion_tab(self):
+        wrapper = ctk.CTkFrame(self.tab_companion, fg_color="transparent")
+        wrapper.pack(expand=True, fill="both", padx=40, pady=20)
+
+        ctk.CTkLabel(
+            wrapper,
+            text="📱 Modo Compañero",
+            font=("Arial", 22, "bold"),
+        ).pack(pady=(10, 5))
+
+        ctk.CTkLabel(
+            wrapper,
+            text="Inicia el servidor, escanea el QR con tu celular en la misma red WiFi\n"
+                 "y úsalo como cámara auxiliar durante la grabación.",
+            font=("Arial", 12),
+            text_color="#aaaaaa",
+            justify="center"
+        ).pack(pady=(0, 20))
+
+        self.companion_status_label = ctk.CTkLabel(
+            wrapper,
+            text="🔴 Servidor inactivo",
+            font=("Arial", 14, "bold"),
+            text_color="#aa3333",
+        )
+        self.companion_status_label.pack(pady=10)
+
+        self.companion_qr_frame = ctk.CTkFrame(wrapper, fg_color="#1a1a1a", corner_radius=12)
+        self.companion_qr_frame.pack(pady=15)
+
+        self.companion_qr_label = ctk.CTkLabel(
+            self.companion_qr_frame,
+            text="(QR aparecerá aquí al activar)",
+            text_color="#666666",
+            width=260,
+            height=260,
+        )
+        self.companion_qr_label.pack(padx=20, pady=20)
+
+        self.companion_url_label = ctk.CTkLabel(
+            wrapper,
+            text="",
+            font=("Consolas", 11),
+            text_color="#88aaff",
+        )
+        self.companion_url_label.pack(pady=5)
+
+        self.companion_count_label = ctk.CTkLabel(
+            wrapper,
+            text="📸 Fotos recibidas del móvil: 0",
+            font=("Arial", 12),
+            text_color="#aaaaaa",
+        )
+        self.companion_count_label.pack(pady=5)
+
     def create_sessions_tab(self):
+        header = ctk.CTkFrame(self.tab_sessions, fg_color="transparent")
+        header.pack(fill="x", padx=10, pady=(10, 0))
+
+        ctk.CTkLabel(
+            header,
+            text="📁 Sesiones grabadas",
+            font=("Arial", 16, "bold")
+        ).pack(side="left")
+
+        ctk.CTkButton(
+            header,
+            text="🔄 Refrescar",
+            width=100,
+            height=28,
+            fg_color="#444444",
+            hover_color="#555555",
+            command=self.load_sessions
+        ).pack(side="right")
+
         self.session_list = SessionList(
             self.tab_sessions,
-            on_select=self.on_session_select
+            on_select=self.on_session_select,
+            on_delete=self.on_session_delete
         )
         self.session_list.pack(fill="both", expand=True, padx=10, pady=10)
     
@@ -440,17 +536,21 @@ class EntenderGUI(ctk.CTk):
     
     def load_sessions(self):
         sessions = []
-        for item in os.listdir("."):
-            if os.path.isdir(item) and item.startswith("sesion_"):
-                mtime = os.path.getmtime(item)
+        uploads_dir = "uploads"
+        if os.path.isdir(uploads_dir):
+            for item in os.listdir(uploads_dir):
+                full = os.path.join(uploads_dir, item)
+                if not os.path.isdir(full):
+                    continue
+                mtime = os.path.getmtime(full)
                 time_str = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
                 sessions.append({
                     'name': item,
-                    'path': os.path.abspath(item),
+                    'path': os.path.abspath(full),
                     'time': time_str,
                     'mtime': mtime
                 })
-        
+
         sessions.sort(key=lambda x: x['mtime'], reverse=True)
         self.session_list.set_sessions(sessions)
     
@@ -473,6 +573,24 @@ class EntenderGUI(ctk.CTk):
         self.screenshot_label.configure(text="0")
         self.update_time_label()
         
+        # If Companion Mode is on, rebind it to the new session folder so phone
+        # photos land directly in this recording's folder.
+        if self.companion_server:
+            self.companion_known_files.clear()
+            self.companion_session_id = f"session_{int(time.time())}_{secrets.token_hex(2)}"
+            self.companion_url = self.companion_server.bind_session(
+                self.companion_session_id, self.folder
+            )
+            try:
+                qr_bytes = self.companion_server.qr_image_bytes(self.companion_url)
+                pil_img = Image.open(io.BytesIO(qr_bytes)).resize((260, 260), Image.NEAREST)
+                self._companion_qr_image = ImageTk.PhotoImage(pil_img)
+                self.companion_qr_label.configure(image=self._companion_qr_image, text="")
+                self.companion_url_label.configure(text=self.companion_url)
+            except Exception as e:
+                print(f"Error refrescando QR companion: {e}")
+            self.after(1000, self._poll_companion_uploads)
+
         self.recording_thread = threading.Thread(target=self.recording_loop, daemon=True)
         self.recording_thread.start()
         self.update_gui_visuals()
@@ -640,7 +758,40 @@ class EntenderGUI(ctk.CTk):
         pass
     
     def on_session_select(self, session):
-        pass
+        path = session.get('path')
+        if not path or not os.path.isdir(path):
+            print(f"Carpeta no encontrada: {path}")
+            return
+        try:
+            os.startfile(path)
+        except Exception as e:
+            print(f"Error abriendo carpeta: {e}")
+
+    def on_session_delete(self, session):
+        from tkinter import messagebox
+        import shutil
+
+        path = session.get('path')
+        if not path or not os.path.isdir(path):
+            print(f"Carpeta no encontrada: {path}")
+            return
+
+        confirm = messagebox.askyesno(
+            "Eliminar sesión",
+            f"¿Eliminar permanentemente la sesión:\n\n  {session['name']}\n\n"
+            f"Esta acción no se puede deshacer.",
+            icon="warning"
+        )
+        if not confirm:
+            return
+
+        try:
+            shutil.rmtree(path)
+            print(f"Sesión eliminada: {path}")
+            self.load_sessions()
+        except Exception as e:
+            print(f"Error eliminando sesión: {e}")
+            messagebox.showerror("Error al eliminar", f"No se pudo eliminar la carpeta:\n\n{e}")
     
     def analyze_session(self):
         print("Funcionalidad de análisis: pendiente de implementar")
@@ -943,6 +1094,109 @@ class EntenderGUI(ctk.CTk):
         
         threading.Thread(target=process_task, daemon=True).start()
     
+    def toggle_companion_mode(self):
+        if self.companion_server is None:
+            self._start_companion_mode()
+        else:
+            self._stop_companion_mode()
+
+    def _start_companion_mode(self):
+        try:
+            self.companion_server = CompanionServer(port=5000)
+            self.companion_server.start()
+            self.companion_session_id = f"session_{int(time.time())}_{secrets.token_hex(2)}"
+            tmp_folder = os.path.join(os.getcwd(), "uploads", self.companion_session_id)
+            self.companion_url = self.companion_server.bind_session(
+                self.companion_session_id, tmp_folder
+            )
+
+            qr_bytes = self.companion_server.qr_image_bytes(self.companion_url)
+            pil_img = Image.open(io.BytesIO(qr_bytes)).resize((260, 260), Image.NEAREST)
+            self._companion_qr_image = ImageTk.PhotoImage(pil_img)
+            self.companion_qr_label.configure(image=self._companion_qr_image, text="")
+
+            self.companion_status_label.configure(
+                text="🟢 Servidor activo — escanea el QR",
+                text_color="#22c55e"
+            )
+            self.companion_url_label.configure(text=self.companion_url)
+            self.companion_btn.configure(text="⏹ Detener Compañero")
+        except Exception as e:
+            print(f"Error iniciando Modo Compañero: {e}")
+            self.companion_status_label.configure(
+                text=f"❌ Error: {e}",
+                text_color="#ef4444"
+            )
+            if self.companion_server:
+                try:
+                    self.companion_server.stop()
+                except Exception:
+                    pass
+                self.companion_server = None
+
+    def _stop_companion_mode(self):
+        if self.companion_server:
+            self.companion_server.stop()
+            self.companion_server = None
+        self.companion_session_id = None
+        self.companion_url = None
+        self.companion_known_files.clear()
+        self._companion_qr_image = None
+        self.companion_qr_label.configure(image="", text="(QR aparecerá aquí al activar)")
+        self.companion_url_label.configure(text="")
+        self.companion_count_label.configure(text="📸 Fotos recibidas del móvil: 0")
+        self.companion_status_label.configure(text="🔴 Servidor inactivo", text_color="#aa3333")
+        self.companion_btn.configure(text="📱 Modo Compañero")
+
+    def _poll_companion_uploads(self):
+        """Watch the companion upload folder while recording and import new
+        photos into the active session as screenshots."""
+        if not self.recording or not self.companion_server:
+            return
+        folder = self.companion_server.session_folder
+        if folder and os.path.isdir(folder):
+            try:
+                for fname in os.listdir(folder):
+                    if not (fname.startswith("capture_") and fname.endswith(".jpg")):
+                        continue
+                    if fname in self.companion_known_files:
+                        continue
+                    self.companion_known_files.add(fname)
+
+                    # Copy into active session folder so it travels with the recording
+                    import shutil
+                    src = os.path.join(folder, fname)
+                    dst_name = f"movil_{fname}"
+                    dst = os.path.join(self.folder, dst_name)
+                    try:
+                        shutil.copy2(src, dst)
+                    except Exception as e:
+                        print(f"Error copiando foto del móvil: {e}")
+                        continue
+
+                    if hasattr(self, "RATE") and self.RATE:
+                        elapsed_ms = int((len(self.frames) * CHUNK_SIZE / self.RATE) * 1000)
+                    else:
+                        elapsed_ms = int((time.time() - (self.start_time or time.time())) * 1000)
+                    self.screenshots_log.append((elapsed_ms, dst_name))
+                    self.screenshot_counter += 1
+                    self.screenshot_label.configure(text=str(self.screenshot_counter - 1))
+                    self.companion_count_label.configure(
+                        text=f"📸 Fotos recibidas del móvil: {len(self.companion_known_files)}"
+                    )
+                    print(f"[Companion] Foto integrada en sesión: {dst_name}")
+            except Exception as e:
+                print(f"Error sondeando carpeta companion: {e}")
+        self.after(1000, self._poll_companion_uploads)
+
+    def _on_close(self):
+        try:
+            if self.companion_server:
+                self.companion_server.stop()
+        except Exception:
+            pass
+        self.destroy()
+
     def run(self):
         self.load_devices()
         self.mainloop()

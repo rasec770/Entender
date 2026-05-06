@@ -164,9 +164,10 @@ class DeviceSelector(ctk.CTkFrame):
 
 
 class SessionList(ctk.CTkScrollableFrame):
-    def __init__(self, master, on_select=None, **kwargs):
+    def __init__(self, master, on_select=None, on_delete=None, **kwargs):
         super().__init__(master, **kwargs)
         self.on_select = on_select
+        self.on_delete = on_delete
         self.sessions = []
         self.selected_session = None
         self.create_widgets()
@@ -232,20 +233,36 @@ class SessionList(ctk.CTkScrollableFrame):
             text_color="#888888"
         ).pack(side="left")
         
-        # Action button
-        btn = ctk.CTkButton(
+        # Action buttons (right-aligned, packed in reverse so order is: 📂 then 🗑)
+        btn_delete = ctk.CTkButton(
             frame,
-            text="Abrir / Gestionar",
+            text="🗑 Eliminar",
             height=24,
             width=100,
-            fg_color="#444444",
-            hover_color="#555555",
+            fg_color="#7a1f1f",
+            hover_color="#a02828",
+            font=("Arial", 11),
+            command=lambda s=session: self.delete_session(s)
+        )
+        btn_delete.pack(side="right", padx=(5, 10), pady=(0, 10))
+
+        btn_open = ctk.CTkButton(
+            frame,
+            text="📂 Abrir",
+            height=24,
+            width=100,
+            fg_color="#2c5282",
+            hover_color="#3182ce",
             font=("Arial", 11),
             command=lambda s=session: self.select_session(s)
         )
-        btn.pack(side="right", padx=10, pady=(0, 10))
+        btn_open.pack(side="right", padx=5, pady=(0, 10))
 
     def select_session(self, session):
         self.selected_session = session
         if self.on_select:
             self.on_select(session)
+
+    def delete_session(self, session):
+        if self.on_delete:
+            self.on_delete(session)

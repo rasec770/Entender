@@ -14,11 +14,13 @@ from .processor import combine_frames
 from ..transcription.transcriber import transcribe_audio
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
 
+SESSIONS_DIR = "uploads"
+
+
 def get_folder_name():
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    folder_name = f"sesion_{timestamp}"
-    if not os.path.exists(folder_name):
-        os.makedirs(folder_name)
+    folder_name = os.path.join(SESSIONS_DIR, f"sesion_{timestamp}")
+    os.makedirs(folder_name, exist_ok=True)
     return folder_name
 
 def record_dual_audio(main_folder, selected_mic=None):
