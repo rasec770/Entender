@@ -1,7 +1,15 @@
 import os
+import sys
 from dotenv import load_dotenv
 
-load_dotenv()
+
+def _env_path():
+    if getattr(sys, "frozen", False):
+        return os.path.join(os.path.dirname(sys.executable), ".env")
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env")
+
+
+load_dotenv(_env_path())
 
 CHUNK_SIZE = 2048
 MIC_GAIN = 2.0

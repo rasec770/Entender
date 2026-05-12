@@ -65,6 +65,24 @@ OPENROUTER_API_KEY=tu_clave
 
 ---
 
+## 📦 Construir ejecutable (.exe)
+
+Genera un ejecutable de Windows autocontenido con PyInstaller:
+
+```bash
+.\construir_exe.bat
+```
+
+El script activa el venv, instala PyInstaller si falta, limpia builds previos y construye en modo **one-folder** usando `entender.spec`.
+
+Resultado: `dist\Entender\Entender.exe`.
+
+**Antes de ejecutar el .exe**, copia tu archivo `.env` (con las claves API) junto a `Entender.exe`. La app lo busca en el mismo directorio que el ejecutable. Las sesiones se guardarán en `dist\Entender\uploads\`.
+
+Para distribuir, comprime la carpeta `dist\Entender\` completa en un ZIP.
+
+---
+
 ## 🧪 Pestaña Pruebas
 
 Diagnóstico rápido sin grabar:

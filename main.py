@@ -1,7 +1,11 @@
+import os
 import sys
 import time
 
-if sys.platform == 'win32':
+if getattr(sys, "frozen", False):
+    os.chdir(os.path.dirname(sys.executable))
+
+if sys.platform == 'win32' and sys.stdout is not None and hasattr(sys.stdout, "buffer"):
     import codecs
     sys.stdout = codecs.getwriter('utf-8')(sys.stdout.buffer, 'strict')
     sys.stderr = codecs.getwriter('utf-8')(sys.stderr.buffer, 'strict')
