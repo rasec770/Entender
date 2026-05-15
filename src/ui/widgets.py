@@ -413,6 +413,14 @@ class CopilotPanel(ctk.CTkFrame):
         )
         self.cost_label.pack(side="right", padx=(0, 14))
 
+        self.images_label = ctk.CTkLabel(
+            header,
+            text="",
+            font=("Arial", 12, "bold"),
+            text_color="#8b5cf6",
+        )
+        self.images_label.pack(side="right", padx=(0, 14))
+
         # Resumen corto debajo del header
         self.summary_label = ctk.CTkLabel(
             self,
@@ -488,6 +496,15 @@ class CopilotPanel(ctk.CTkFrame):
         if not card:
             return
         self._bind_wheel_recursive(card["card_widget"], card["wheel_handler"])
+
+    def set_pending_images(self, count: int):
+        try:
+            if count > 0:
+                self.images_label.configure(text=f"🖼 {count}")
+            else:
+                self.images_label.configure(text="")
+        except Exception:
+            pass
 
     def update_cost(self, breakdown):
         try:
@@ -659,44 +676,133 @@ class CopilotPanel(ctk.CTkFrame):
             pass
 
 
-class LogConsole(ctk.CTkFrame):
-    """Consola de logs colapsable. Cuando esta colapsada solo se ve el header."""
+class BottomPanel(ctk.CTkFrame):
+    """Panel inferior con tabs Chat / Logs.
 
-    def __init__(self, master, collapsed_height: int = 28, expanded_height: int = 140, **kwargs):
+    El Chat es un chat con el Copiloto (input + burbujas). Logs muestra los
+    eventos del sistema en una textbox. El panel es colapsable: cuando esta
+    colapsado solo se ve la barra de tabs.
+    """
+
+    def __init__(self, master, on_send_chat=None, collapsed_height: int = 32,
+                 expanded_height: int = 240, **kwargs):
         super().__init__(master, fg_color="#161616", corner_radius=8, **kwargs)
+        self.on_send_chat = on_send_chat
         self.collapsed_height = collapsed_height
         self.expanded_height = expanded_height
-        self.expanded = False
+        self.expanded = True
+        self.active_tab = "chat"
+        self._sending = False
         self.create_widgets()
-        self.set_expanded(False)
+        self.set_expanded(True)
 
     def create_widgets(self):
-        header = ctk.CTkFrame(self, fg_color="transparent", height=self.collapsed_height)
-        header.pack(fill="x", padx=8, pady=(2, 0))
-        header.pack_propagate(False)
+        # --- Barra de tabs ---
+        tabs = ctk.CTkFrame(self, fg_color="transparent", height=self.collapsed_height)
+        tabs.pack(fill="x", padx=8, pady=(4, 0))
+        tabs.pack_propagate(False)
 
-        self.toggle_btn = ctk.CTkButton(
-            header,
-            text="▸ 📜 Logs",
+        self.tab_chat_btn = ctk.CTkButton(
+            tabs,
+            text="💬 Chat",
+            font=("Arial", 11, "bold"),
+            fg_color="#1f2937",
+            hover_color="#2a3441",
+            text_color="#e0e0e0",
+            width=110,
+            height=24,
+            command=lambda: self._switch_tab("chat"),
+        )
+        self.tab_chat_btn.pack(side="left", padx=(0, 4))
+
+        self.tab_logs_btn = ctk.CTkButton(
+            tabs,
+            text="📜 Logs",
             font=("Arial", 11, "bold"),
             fg_color="transparent",
             hover_color="#222222",
-            text_color="#999999",
-            anchor="w",
+            text_color="#888888",
+            width=110,
+            height=24,
+            command=lambda: self._switch_tab("logs"),
+        )
+        self.tab_logs_btn.pack(side="left")
+
+        self.collapse_btn = ctk.CTkButton(
+            tabs,
+            text="▾",
+            font=("Arial", 12, "bold"),
+            fg_color="transparent",
+            hover_color="#222222",
+            text_color="#888888",
+            width=28,
             height=24,
             command=self.toggle,
         )
-        self.toggle_btn.pack(side="left", fill="x", expand=True)
+        self.collapse_btn.pack(side="right")
 
+        # --- Body container ---
+        self.body = ctk.CTkFrame(self, fg_color="transparent")
+
+        # Tab Chat
+        self.chat_frame = ctk.CTkFrame(self.body, fg_color="transparent")
+        self.chat_scroll = ctk.CTkScrollableFrame(self.chat_frame, fg_color="#0d0d0d")
+        self.chat_scroll.pack(fill="both", expand=True, padx=8, pady=(6, 0))
+
+        input_row = ctk.CTkFrame(self.chat_frame, fg_color="transparent")
+        input_row.pack(fill="x", padx=8, pady=6)
+
+        self.chat_input = ctk.CTkEntry(
+            input_row,
+            placeholder_text="Preguntale al copiloto... (Enter para enviar)",
+            font=("Arial", 12),
+            height=32,
+        )
+        self.chat_input.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        self.chat_input.bind("<Return>", lambda e: self._on_send())
+
+        self.send_btn = ctk.CTkButton(
+            input_row,
+            text="Enviar",
+            font=("Arial", 11, "bold"),
+            fg_color="#0f766e",
+            hover_color="#14b8a6",
+            width=70,
+            height=32,
+            command=self._on_send,
+        )
+        self.send_btn.pack(side="right")
+
+        # Tab Logs
+        self.logs_frame = ctk.CTkFrame(self.body, fg_color="transparent")
         self.log_box = ctk.CTkTextbox(
-            self,
+            self.logs_frame,
             fg_color="#0d0d0d",
             text_color="#a0e0a0",
             font=("Consolas", 10),
             wrap="word",
         )
+        self.log_box.pack(fill="both", expand=True, padx=8, pady=(6, 6))
         self.log_box.configure(state="disabled")
-        # Se packea/unpackea segun expanded
+
+        # Activar el tab default
+        self._switch_tab("chat")
+
+    def _switch_tab(self, tab: str):
+        self.active_tab = tab
+        # Pintar tabs
+        if tab == "chat":
+            self.tab_chat_btn.configure(fg_color="#1f2937", text_color="#e0e0e0")
+            self.tab_logs_btn.configure(fg_color="transparent", text_color="#888888")
+            self.logs_frame.pack_forget()
+            self.chat_frame.pack(fill="both", expand=True)
+        else:
+            self.tab_logs_btn.configure(fg_color="#1f2937", text_color="#e0e0e0")
+            self.tab_chat_btn.configure(fg_color="transparent", text_color="#888888")
+            self.chat_frame.pack_forget()
+            self.logs_frame.pack(fill="both", expand=True)
+        if not self.expanded:
+            self.set_expanded(True)
 
     def toggle(self):
         self.set_expanded(not self.expanded)
@@ -704,15 +810,16 @@ class LogConsole(ctk.CTkFrame):
     def set_expanded(self, expanded: bool):
         self.expanded = expanded
         if expanded:
-            self.toggle_btn.configure(text="▾ 📜 Logs")
-            self.log_box.pack(fill="both", expand=True, padx=8, pady=(2, 8))
+            self.collapse_btn.configure(text="▾")
+            self.body.pack(fill="both", expand=True, padx=4, pady=(0, 4))
             self.configure(height=self.expanded_height)
         else:
-            self.toggle_btn.configure(text="▸ 📜 Logs")
-            self.log_box.pack_forget()
+            self.collapse_btn.configure(text="▸")
+            self.body.pack_forget()
             self.configure(height=self.collapsed_height)
 
-    def append(self, line: str):
+    # ---- Logs API ----
+    def append_log(self, line: str):
         try:
             self.log_box.configure(state="normal")
             self.log_box.insert("end", line + "\n")
@@ -720,3 +827,65 @@ class LogConsole(ctk.CTkFrame):
             self.log_box.configure(state="disabled")
         except Exception:
             pass
+
+    # ---- Chat API ----
+    def add_chat_message(self, role: str, text: str):
+        """role: 'user' | 'assistant' | 'system'"""
+        bubble = ctk.CTkFrame(
+            self.chat_scroll,
+            fg_color="#1f2937" if role == "user" else "#0f3a36" if role == "assistant" else "#3a2a1f",
+            corner_radius=8,
+        )
+        anchor = "e" if role == "user" else "w"
+        bubble.pack(fill="x", pady=3, anchor=anchor, padx=4)
+
+        who = "Tú" if role == "user" else ("🤖 Copiloto" if role == "assistant" else "Sistema")
+        ctk.CTkLabel(
+            bubble,
+            text=who,
+            font=("Arial", 10, "bold"),
+            text_color="#9aa0a6" if role != "user" else "#a0c0e0",
+            anchor="w",
+        ).pack(fill="x", padx=10, pady=(6, 0))
+        ctk.CTkLabel(
+            bubble,
+            text=text,
+            font=("Arial", 12),
+            text_color="#e8e8e8",
+            wraplength=900,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", padx=10, pady=(0, 8))
+        try:
+            # Scroll al final
+            self.update_idletasks()
+            self.chat_scroll._parent_canvas.yview_moveto(1.0)
+        except Exception:
+            pass
+
+    def set_sending(self, sending: bool):
+        self._sending = sending
+        try:
+            if sending:
+                self.send_btn.configure(text="...", state="disabled")
+                self.chat_input.configure(state="disabled")
+            else:
+                self.send_btn.configure(text="Enviar", state="normal")
+                self.chat_input.configure(state="normal")
+                self.chat_input.focus_set()
+        except Exception:
+            pass
+
+    def _on_send(self):
+        if self._sending:
+            return
+        text = self.chat_input.get().strip()
+        if not text:
+            return
+        self.chat_input.delete(0, "end")
+        if self.on_send_chat:
+            self.on_send_chat(text)
+
+
+# Alias para no romper imports si alguien sigue importando LogConsole
+LogConsole = BottomPanel

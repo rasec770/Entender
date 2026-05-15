@@ -10,7 +10,7 @@ import customtkinter as ctk #type: ignore
 import pyaudiowpatch as pyaudio #type: ignore
 from PIL import ImageGrab, Image, ImageTk
 
-from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList, WaveformVisualizer, CopilotPanel, LogConsole
+from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList, WaveformVisualizer, CopilotPanel, BottomPanel
 from ..audio.devices import list_audio_devices
 from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone, test_dual_channels
 from ..audio.processor import combine_frames
@@ -18,7 +18,7 @@ from ..audio.streaming_helper import AudioStreamConverter
 from ..transcription.transcriber import transcribe_audio
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
 from ..companion.server import CompanionServer
-from ..copilot import CopilotAnalyzer, CopilotCoordinator, StreamingTranscriber, MeetingState, CostTracker, logbus
+from ..copilot import CopilotAnalyzer, CopilotCoordinator, StreamingTranscriber, MeetingState, CostTracker, CopilotChat, logbus
 
 
 class EntenderGUI(ctk.CTk):
@@ -48,8 +48,10 @@ class EntenderGUI(ctk.CTk):
         self.copilot_coordinator: CopilotCoordinator | None = None
         self.copilot_transcriber: StreamingTranscriber | None = None
         self.copilot_analyzer: CopilotAnalyzer | None = None
+        self.copilot_chat: CopilotChat | None = None
         self.audio_converter: AudioStreamConverter | None = None
         self.cost_tracker: CostTracker | None = None
+        self.recent_images_for_chat: list[str] = []
         self.create_widgets()
         self.load_sessions()
         self.bind_keyboard_shortcuts()
@@ -306,12 +308,15 @@ class EntenderGUI(ctk.CTk):
         self.copilot_panel = CopilotPanel(self.recording_content, on_copy=self._copy_to_clipboard)
         self.copilot_panel.pack(fill="both", expand=True, pady=(0, 6))
 
-        # --- Logs colapsable abajo ---
-        self.log_console = LogConsole(self.recording_content)
-        self.log_console.pack(fill="x")
+        # --- Panel inferior (Chat + Logs) ---
+        self.bottom_panel = BottomPanel(
+            self.recording_content,
+            on_send_chat=self._on_chat_send,
+        )
+        self.bottom_panel.pack(fill="x")
         for line in logbus.snapshot():
-            self.log_console.append(line)
-        logbus.subscribe(lambda line: self.after(0, self.log_console.append, line))
+            self.bottom_panel.append_log(line)
+        logbus.subscribe(lambda line: self.after(0, self.bottom_panel.append_log, line))
     
     def create_companion_tab(self):
         wrapper = ctk.CTkFrame(self.tab_companion, fg_color="transparent")
@@ -602,22 +607,20 @@ class EntenderGUI(ctk.CTk):
         self.screenshot_label.configure(text="0")
         self.update_time_label()
         
-        # If Companion Mode is on, rebind it to the new session folder so phone
-        # photos land directly in this recording's folder.
-        if self.companion_server:
+        # If Companion Mode is on, point its target folder at the recording's
+        # folder WITHOUT changing the session_id (the phone already has the QR
+        # cached and would otherwise hit 404 on POSTs).
+        if self.companion_server and self.companion_session_id:
             self.companion_known_files.clear()
-            self.companion_session_id = f"session_{int(time.time())}_{secrets.token_hex(2)}"
-            self.companion_url = self.companion_server.bind_session(
-                self.companion_session_id, self.folder
-            )
             try:
-                qr_bytes = self.companion_server.qr_image_bytes(self.companion_url)
-                pil_img = Image.open(io.BytesIO(qr_bytes)).resize((260, 260), Image.NEAREST)
-                self._companion_qr_image = ImageTk.PhotoImage(pil_img)
-                self.companion_qr_label.configure(image=self._companion_qr_image, text="")
-                self.companion_url_label.configure(text=self.companion_url)
+                self.companion_server.session_folder = self.folder
+                os.makedirs(self.folder, exist_ok=True)
+                logbus.log(
+                    f"[Companion] Carpeta destino actualizada -> {self.folder} "
+                    f"(session_id sin cambios: {self.companion_session_id})"
+                )
             except Exception as e:
-                print(f"Error refrescando QR companion: {e}")
+                print(f"Error actualizando carpeta companion: {e}")
             self.after(1000, self._poll_companion_uploads)
 
         if self.copilot_enabled:
@@ -805,6 +808,15 @@ class EntenderGUI(ctk.CTk):
                     except Exception as e:
                         print(f"[Copilot] resumen final fallo: {e}")
 
+                # Persistir chat
+                if self.copilot_chat and self.copilot_chat.history:
+                    try:
+                        with open(os.path.join(self.folder, "copilot_chat.md"), "w", encoding="utf-8") as f:
+                            f.write(self.copilot_chat.dump_markdown())
+                        logbus.log(f"[Copilot] Chat guardado ({len(self.copilot_chat.history)} mensajes)")
+                    except Exception as e:
+                        logbus.log(f"[Copilot] no se pudo persistir chat: {e}")
+
                 # Persistir costos
                 if self.cost_tracker:
                     try:
@@ -869,6 +881,12 @@ class EntenderGUI(ctk.CTk):
             
             self.screenshot_label.configure(text=str(self.screenshot_counter - 1))
             print(f"\n[P] Captura {self.screenshot_counter - 1} guardada ({elapsed_ms/1000:.1f}s)")
+
+            # Pasar la captura al Copiloto si esta activo
+            if self.copilot_coordinator:
+                self.copilot_coordinator.add_image(ss_path)
+                self.recent_images_for_chat.append(ss_path)
+                self.recent_images_for_chat = self.recent_images_for_chat[-5:]
         except Exception as e:
             print(f"\nError en captura: {e}")
             # Asegurar que la ventana se restaure en caso de error
@@ -1279,7 +1297,8 @@ class EntenderGUI(ctk.CTk):
         try:
             self.cost_tracker = CostTracker(on_update=self._on_cost_update)
             self.copilot_analyzer = CopilotAnalyzer(cost_tracker=self.cost_tracker)
-            logbus.log("[Copilot] Analyzer creado (Anthropic OK)")
+            self.copilot_chat = CopilotChat(cost_tracker=self.cost_tracker)
+            logbus.log("[Copilot] Analyzer + Chat creados (Anthropic OK)")
         except Exception as e:
             logbus.log(f"[Copilot] No se pudo iniciar: {e}")
             self.copilot_panel.summary_label.configure(
@@ -1307,7 +1326,9 @@ class EntenderGUI(ctk.CTk):
         self._stop_copilot_pipeline()
         self.copilot_enabled = False
         self.copilot_analyzer = None
+        self.copilot_chat = None
         self.cost_tracker = None
+        self.recent_images_for_chat = []
         self.copilot_btn.configure(text="🤖 Activar Copiloto", fg_color="#0f766e")
         self.copilot_panel.reset()
 
@@ -1321,6 +1342,7 @@ class EntenderGUI(ctk.CTk):
                 analyzer=self.copilot_analyzer,
                 on_state_update=self._copilot_on_state_update,
                 on_status=self._copilot_on_status,
+                on_pending_images=self._copilot_on_pending_images,
             )
             logbus.log("[Copilot] Creando streaming transcriber...")
             self.copilot_transcriber = StreamingTranscriber(cost_tracker=self.cost_tracker)
@@ -1369,6 +1391,42 @@ class EntenderGUI(ctk.CTk):
         # Viene de threads del tracker (HTTP o feed audio) -> bounce a Tk
         self.after(0, self.copilot_panel.update_cost, breakdown)
 
+    def _copilot_on_pending_images(self, count: int):
+        self.after(0, self.copilot_panel.set_pending_images, count)
+
+    def _on_chat_send(self, user_text: str):
+        if not self.copilot_enabled or not self.copilot_chat:
+            self.bottom_panel.add_chat_message(
+                "system", "El Copiloto no está activo. Pulsa '🤖 Activar Copiloto' primero."
+            )
+            return
+        self.bottom_panel.add_chat_message("user", user_text)
+        self.bottom_panel.set_sending(True)
+        threading.Thread(target=self._chat_worker, args=(user_text,), daemon=True).start()
+
+    def _chat_worker(self, user_text: str):
+        try:
+            state = self.copilot_coordinator.state if self.copilot_coordinator else MeetingState()
+            transcript = (
+                self.copilot_coordinator.get_full_transcript()
+                if self.copilot_coordinator else ""
+            )
+            reply = self.copilot_chat.send(
+                user_text, state, transcript,
+                recent_images=self.recent_images_for_chat,
+            )
+            self.after(0, self._chat_on_reply, reply)
+        except Exception as e:
+            logbus.log(f"[Chat] error: {e}")
+            self.after(0, self._chat_on_reply, f"❌ Error: {e}")
+
+    def _chat_on_reply(self, reply: str):
+        self.bottom_panel.add_chat_message("assistant", reply)
+        self.bottom_panel.set_sending(False)
+        # El chat puede haber mutado el estado via tools -> re-render del panel
+        if self.copilot_coordinator:
+            self.copilot_panel.update_state(self.copilot_coordinator.state)
+
     def _copy_to_clipboard(self, text: str):
         try:
             self.clipboard_clear()
@@ -1415,6 +1473,12 @@ class EntenderGUI(ctk.CTk):
                         text=f"📸 Fotos recibidas del móvil: {len(self.companion_known_files)}"
                     )
                     print(f"[Companion] Foto integrada en sesión: {dst_name}")
+
+                    # Pasar la foto del movil al Copiloto si esta activo
+                    if self.copilot_coordinator:
+                        self.copilot_coordinator.add_image(dst)
+                        self.recent_images_for_chat.append(dst)
+                        self.recent_images_for_chat = self.recent_images_for_chat[-5:]
             except Exception as e:
                 print(f"Error sondeando carpeta companion: {e}")
         self.after(1000, self._poll_companion_uploads)

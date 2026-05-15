@@ -13,6 +13,7 @@ from anthropic import Anthropic
 from .state import MeetingState
 from .logbus import log
 from .cost_tracker import CostTracker
+from .image_helper import encode_image_for_claude
 
 
 COPILOT_MODEL_LIVE = "claude-haiku-4-5"
@@ -44,6 +45,14 @@ mantendras un estado estructurado con:
     Incluye owner si se nombra a alguien.
   - resumen_corto: 1-2 frases que describan donde va la reunion ahora mismo.
     Reescribelo cada vez para que refleje el estado actual.
+
+CONTEXTO VISUAL:
+Si recibes una o mas imagenes junto al texto, son capturas de pantalla o
+fotos que los participantes estan VIENDO en este momento (pizarra, codigo,
+slides, documentos). Usalas como contexto para entender el subtema actual,
+nombres propios, formulas, diagramas. Pueden contener informacion que NO
+esta en la transcripcion. Si la imagen aclara una duda detectada antes,
+puedes marcarla como respondida.
 
 REGLAS CRITICAS:
 1. Responde EXCLUSIVAMENTE con JSON valido, sin texto antes ni despues, sin
@@ -80,21 +89,34 @@ class CopilotAnalyzer:
         self.cost_tracker = cost_tracker
 
     def analyze_block(
-        self, state: MeetingState, new_text: str, max_tokens: int = 1024
+        self,
+        state: MeetingState,
+        new_text: str,
+        images: Optional[list] = None,
+        max_tokens: int = 1024,
     ) -> dict:
-        """Envia (estado, bloque nuevo) y devuelve el JSON-dict con el delta."""
-        if not new_text.strip():
+        """Envia (estado, bloque nuevo, imagenes opcionales) y devuelve el delta."""
+        if not new_text.strip() and not images:
             return {}
 
         previous_state_json = json.dumps(
             state.to_compact_dict(), ensure_ascii=False, indent=2
         )
 
-        user_message = (
+        user_text = (
             f"ESTADO_ANTERIOR:\n```json\n{previous_state_json}\n```\n\n"
-            f"BLOQUE_NUEVO_DE_TRANSCRIPCION:\n```\n{new_text.strip()}\n```\n\n"
+            f"BLOQUE_NUEVO_DE_TRANSCRIPCION:\n```\n{new_text.strip() or '(sin texto nuevo)'}\n```\n\n"
             "Devuelve SOLO el objeto JSON con los deltas, segun el schema."
         )
+
+        content_blocks: list = []
+        if images:
+            for img_path in images:
+                block = encode_image_for_claude(img_path)
+                if block:
+                    content_blocks.append(block)
+                    log(f"[Copilot] Imagen incluida en analisis: {os.path.basename(img_path)}")
+        content_blocks.append({"type": "text", "text": user_text})
 
         response = self.client.messages.create(
             model=self.model,
@@ -106,7 +128,7 @@ class CopilotAnalyzer:
                     "cache_control": {"type": "ephemeral"},
                 }
             ],
-            messages=[{"role": "user", "content": user_message}],
+            messages=[{"role": "user", "content": content_blocks}],
         )
 
         if self.cost_tracker:

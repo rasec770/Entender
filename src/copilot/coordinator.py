@@ -14,12 +14,15 @@ from .logbus import log
 
 
 class CopilotCoordinator:
+    MAX_IMAGES_PER_ANALYSIS = 3
+
     def __init__(
         self,
         analyzer: Optional[CopilotAnalyzer] = None,
         on_state_update: Optional[Callable[[MeetingState], None]] = None,
         on_status: Optional[Callable[[str], None]] = None,
         on_partial_text: Optional[Callable[[str], None]] = None,
+        on_pending_images: Optional[Callable[[int], None]] = None,
         analysis_interval_s: float = 25.0,
         silence_trigger_s: float = 4.0,
         min_chars_to_analyze: int = 80,
@@ -28,6 +31,7 @@ class CopilotCoordinator:
         self.on_state_update = on_state_update
         self.on_status = on_status
         self.on_partial_text = on_partial_text
+        self.on_pending_images = on_pending_images
         self.analysis_interval_s = analysis_interval_s
         self.silence_trigger_s = silence_trigger_s
         self.min_chars_to_analyze = min_chars_to_analyze
@@ -36,6 +40,7 @@ class CopilotCoordinator:
         self.full_transcript: list[str] = []
 
         self._pending_text: list[str] = []
+        self._pending_images: list[str] = []
         self._lock = threading.Lock()
         self._last_finalized_at = time.time()
         self._last_analysis_at = time.time()
@@ -64,6 +69,18 @@ class CopilotCoordinator:
             self.full_transcript.append(clean)
             self._last_finalized_at = time.time()
 
+    def add_image(self, path: str):
+        """Encolea una imagen para incluirla en el proximo analisis."""
+        with self._lock:
+            self._pending_images.append(path)
+            pending = len(self._pending_images)
+        log(f"[Copilot] Imagen encolada para proximo analisis: {path}")
+        if self.on_pending_images:
+            try:
+                self.on_pending_images(pending)
+            except Exception:
+                pass
+
     def start(self):
         if self._worker and self._worker.is_alive():
             return
@@ -85,37 +102,54 @@ class CopilotCoordinator:
             time.sleep(0.5)
             with self._lock:
                 pending_chars = sum(len(t) for t in self._pending_text)
+                pending_images = len(self._pending_images)
                 idle = time.time() - self._last_finalized_at
                 since_last = time.time() - self._last_analysis_at
 
-            if pending_chars < self.min_chars_to_analyze:
+            has_text_to_analyze = pending_chars >= self.min_chars_to_analyze
+            has_images = pending_images > 0
+
+            if not has_text_to_analyze and not has_images:
                 continue
 
             should_analyze = (
                 since_last >= self.analysis_interval_s
-                or (idle >= self.silence_trigger_s and pending_chars > self.min_chars_to_analyze)
+                or (has_text_to_analyze and idle >= self.silence_trigger_s)
+                or (has_images and since_last >= self.analysis_interval_s)
             )
             if should_analyze and not self._analyzing:
                 self._flush_and_analyze()
 
     def _flush_and_analyze(self, force: bool = False):
         with self._lock:
-            if not self._pending_text and not force:
+            if not self._pending_text and not self._pending_images and not force:
                 return
             block = "\n".join(self._pending_text).strip()
+            # Tomar las ultimas N imagenes para no inflar costo
+            images = self._pending_images[-self.MAX_IMAGES_PER_ANALYSIS:]
             self._pending_text = []
+            self._pending_images = []
             self._last_analysis_at = time.time()
 
-        if not block and not force:
+        if not block and not images and not force:
             return
         if not self.analyzer:
             return
 
+        if self.on_pending_images:
+            try:
+                self.on_pending_images(0)
+            except Exception:
+                pass
+
         self._analyzing = True
         self._notify_status("analizando")
-        log(f"[Copilot] Analizando bloque de {len(block)} chars...")
+        log(
+            f"[Copilot] Analizando bloque de {len(block)} chars"
+            + (f" + {len(images)} imagen(es)" if images else "")
+        )
         try:
-            update = self.analyzer.analyze_block(self.state, block)
+            update = self.analyzer.analyze_block(self.state, block, images=images)
             if update:
                 self.state.merge_update(update)
                 log(f"[Copilot] Estado actualizado. Tema: {self.state.tema_actual[:60]}")

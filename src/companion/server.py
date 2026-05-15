@@ -60,8 +60,13 @@ class CompanionServer:
 
         @app.route("/api/session/<session_id>/image", methods=["POST"])
         def upload_image(session_id):
-            if session_id != self.session_id or not self.session_folder:
+            if session_id != self.session_id:
+                print(f"[Companion] POST con session_id INVALIDO. "
+                      f"Recibido='{session_id}' Esperado='{self.session_id}'")
                 return jsonify({"error": "invalid session"}), 404
+            if not self.session_folder:
+                print("[Companion] POST sin session_folder bindeada")
+                return jsonify({"error": "no folder"}), 400
             if "image" not in request.files:
                 return jsonify({"error": "no image"}), 400
 
@@ -70,7 +75,7 @@ class CompanionServer:
             os.makedirs(self.session_folder, exist_ok=True)
             filename = f"capture_{timestamp}.jpg"
             file.save(os.path.join(self.session_folder, filename))
-            print(f"[Companion] Imagen recibida: {filename}")
+            print(f"[Companion] Imagen recibida -> {self.session_folder}/{filename}")
             return jsonify({"message": "OK", "file": filename}), 200
 
     def bind_session(self, session_id: str, session_folder: str) -> str:

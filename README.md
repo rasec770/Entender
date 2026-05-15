@@ -70,13 +70,42 @@ El Copiloto te ayuda a **entender la reunión mientras sucede** transcribiéndol
    - 🤔 **Dudas detectadas** — ambigüedades o contradicciones (con cita literal).
    - 💡 **Te sugiero preguntar** — preguntas que TÚ podrías hacer para aclarar. **Clic en una y se copia al portapapeles**.
    - ✅ **Decisiones / Action items** — acuerdos y tareas asignadas.
-4. En el header del panel se ve un badge **`💲 $0.012 · 1.5 min`** que se actualiza en vivo con el gasto acumulado de la sesión.
-5. Abajo del panel hay una consola **📜 Logs** (colapsable) para ver qué está pasando (conexión, análisis, errores).
+4. En el header del panel se ven badges en vivo:
+   - **`🖼 N`** — imágenes pendientes para el próximo análisis (móvil o capturas `P`)
+   - **`💲 $0.012 · 1.5 min`** — gasto acumulado de la sesión
+   - **`● En vivo`** — estado del pipeline (listo / analizando / error)
+5. Abajo del panel hay un **panel inferior con dos pestañas**, colapsable:
+   - **💬 Chat** — habla con el Copiloto en paralelo al análisis (ver siguiente sección)
+   - **📜 Logs** — eventos del sistema (conexión, análisis, errores)
 6. Al detener la grabación, en la carpeta de la sesión aparecen además de los archivos de siempre:
    - `copilot_state.json` — estado estructurado final
    - `copilot_transcripcion_vivo.txt` — transcripción del streaming
    - `copilot_resumen.md` — **acta final** generada con Claude Sonnet 4.6
+   - `copilot_chat.md` — historial completo del chat con el Copiloto (si lo usaste)
    - `copilot_costos.json` — desglose de costos (streaming, Haiku, Sonnet) con tokens reales
+
+### 🖼 Contexto visual
+
+Las imágenes que recibe el Copiloto **se incluyen en el análisis incremental** (Claude es multimodal):
+
+- **Tecla `P`** durante la grabación → captura de pantalla → encolada al próximo análisis
+- **Modo Compañero** → fotos del celular (pizarra, código, slides) → encoladas al próximo análisis
+
+Las imágenes se redimensionan a max 1024 px y se comprimen a JPEG 80% antes de enviar (una foto de 7 MB del móvil → ~80 KB). Máximo 3 imágenes por análisis para acotar el costo (~$0.002 extra por foto en Haiku).
+
+### 💬 Chat con el Copiloto
+
+En la pestaña **💬 Chat** del panel inferior puedes hablar con el Copiloto en paralelo al análisis automático. Comparte el contexto de la reunión (estado + transcripción + últimas imágenes) y usa **Claude Sonnet 4.6** con **tool use** para responder o modificar el estado.
+
+Ejemplos:
+
+- *"¿Qué dijo Juan sobre el deadline?"* → busca en la transcripción y te cita literal
+- *"Agrega como decisión que la entrega es el 30 de mayo, owner Juan"* → ejecuta `agregar_decision` y la tarjeta se actualiza al instante
+- *"Dame 3 preguntas más técnicas sobre el tema actual"* → reemplaza los chips de Sugeridas
+- *"Marca esa pregunta como respondida"* → actualiza el estado
+- *"De la última foto que subí, ¿qué nombres aparecen?"* → analiza la imagen reciente
+
+El historial completo se guarda en `copilot_chat.md` al detener.
 
 ### Stack del copiloto
 
@@ -84,6 +113,7 @@ El Copiloto te ayuda a **entender la reunión mientras sucede** transcribiéndol
 |---|---|---|
 | Transcripción en vivo | AssemblyAI Universal-Streaming v3 | `u3-rt-pro` (multilingüe, español nativo) |
 | Análisis incremental | Anthropic Claude | `claude-haiku-4-5` con prompt caching |
+| Chat con tool use | Anthropic Claude | `claude-sonnet-4-6` |
 | Acta final | Anthropic Claude | `claude-sonnet-4-6` |
 
 ### 💲 Tarifas y estimación de costo
@@ -116,8 +146,10 @@ Los precios pueden cambiar — verifica las constantes en `src/copilot/cost_trac
 2. Entra a la pestaña **"Modo Compañero"** para ver el QR generado.
 3. Escanea el QR con tu celular (mismo WiFi que el PC).
 4. Vuelve a la pestaña **"Grabación"** y pulsa **"▶ INICIAR GRABACIÓN"**.
-5. Las fotos que tomes desde el celular se copian automáticamente a la carpeta de la sesión activa y se incluyen en la transcripción.
+5. Las fotos que tomes desde el celular se copian automáticamente a la carpeta de la sesión activa, se incluyen en la transcripción final **y se mandan al Copiloto en vivo** (si está activo).
 6. Al detener, el contador de fotos del móvil se resetea para la siguiente sesión.
+
+> El `session_id` del QR es **estable**: una vez que el celular cargó la página, podés iniciar/detener grabación múltiples veces sin re-escanear. Las fotos se redirigen automáticamente a la sesión activa.
 
 ---
 
@@ -168,9 +200,11 @@ Diagnóstico rápido sin grabar:
     ├── analysis/           # Chat IA + resumen (OpenRouter / Claude)
     ├── copilot/            # Copiloto en vivo
     │   ├── state.py              # MeetingState (tema, preguntas, dudas, decisiones)
-    │   ├── analyzer.py           # Cliente Anthropic con prompt caching
+    │   ├── analyzer.py           # Cliente Anthropic con prompt caching (análisis incremental + multimodal)
+    │   ├── chat.py               # Chat conversacional con tool use (muta el estado)
     │   ├── streaming_transcriber.py  # Cliente WS Universal-Streaming v3
-    │   ├── coordinator.py        # Orquestador: buffer + análisis cada 25s
+    │   ├── coordinator.py        # Orquestador: buffer + análisis cada 25s + cola de imágenes
+    │   ├── image_helper.py       # Compresión + base64 para Claude multimodal
     │   ├── cost_tracker.py       # Acumulador de costos por sesión
     │   └── logbus.py             # Bus de logs in-memory para la UI
     ├── companion/          # Servidor Flask local + página móvil (QR + uploads)

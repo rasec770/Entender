@@ -3,6 +3,7 @@ from .analyzer import CopilotAnalyzer
 from .streaming_transcriber import StreamingTranscriber
 from .coordinator import CopilotCoordinator
 from .cost_tracker import CostTracker, CostBreakdown
+from .chat import CopilotChat
 from . import logbus
 
 __all__ = [
@@ -15,5 +16,6 @@ __all__ = [
     "CopilotCoordinator",
     "CostTracker",
     "CostBreakdown",
+    "CopilotChat",
     "logbus",
 ]
