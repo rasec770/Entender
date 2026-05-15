@@ -1,11 +1,12 @@
 # ENTENDER - Aplicación de Escritorio para PC
 
-**ENTENDER** es una aplicación nativa de escritorio (Windows) para grabar audio dual (sistema + micrófono), capturar pantalla, transcribir con AssemblyAI y analizar con IA. Incluye un **Modo Compañero** opcional para usar tu smartphone como cámara auxiliar.
+**ENTENDER** es una aplicación nativa de escritorio (Windows) para grabar audio dual (sistema + micrófono), capturar pantalla, transcribir en vivo y entender lo que sucede en una reunión mientras pasa, gracias al **Copiloto en vivo** con Claude. Incluye un **Modo Compañero** opcional para usar tu smartphone como cámara auxiliar.
 
 ---
 
 ## 🚀 Características
 
+- **🤖 Copiloto en vivo (Claude + AssemblyAI streaming)**: panel lateral que durante la reunión muestra el **tema actual**, las **preguntas planteadas**, las **dudas detectadas**, **preguntas que TÚ podrías hacer para aclarar** (clic = copia al portapapeles) y **decisiones / action items**. Se refresca cada ~25 s o tras una pausa.
 - **🎙️ Grabación dual**: captura simultánea del audio del sistema y el micrófono (WASAPI loopback).
 - **🖥️ GUI de escritorio**: interfaz moderna con CustomTkinter (sidebar + pestañas **Grabación / Modo Compañero / Sesiones / Pruebas**).
 - **🌊 Onda en vivo**: visualizador tipo osciloscopio con ambos canales (sistema azul, mic verde) superpuestos en un solo canvas. Botón **Preview** para verla sin grabar.
@@ -33,9 +34,12 @@ pip install -r requirements.txt
 ### 3. Variables de entorno
 Crea `.env` en la raíz:
 ```env
-ASSEMBLYAI_API_KEY=tu_clave
-OPENROUTER_API_KEY=tu_clave
+ASSEMBLYAI_API_KEY=tu_clave        # transcripción (batch + streaming)
+OPENROUTER_API_KEY=tu_clave        # análisis final post-sesión
+ANTHROPIC_API_KEY=tu_clave         # copiloto en vivo (Claude Haiku 4.5)
 ```
+
+> Sin `ANTHROPIC_API_KEY` puedes usar la app igual, pero el botón **🤖 Activar Copiloto** mostrará un error.
 
 ### 4. Lanzar
 - **GUI (default):** doble clic en `iniciar_app.bat` o `python main.py`.
@@ -51,6 +55,36 @@ OPENROUTER_API_KEY=tu_clave
 | `P`         | Captura de pantalla (todos los monitores)                 |
 | `Ctrl + E`  | Extraer "avance" — snapshot de audio + capturas a subcarpeta |
 | `Ctrl + Q`  | Detener grabación                                         |
+
+---
+
+## 🤖 Cómo usar el Copiloto en vivo
+
+El Copiloto te ayuda a **entender la reunión mientras sucede** transcribiéndola en vivo y extrayendo el tema, las preguntas, las dudas y las decisiones cada ~25 segundos.
+
+1. Inicia la app y pulsa **▶ INICIAR GRABACIÓN**.
+2. En el sidebar abajo pulsa **🤖 Activar Copiloto** (puedes activarlo antes o durante la grabación).
+3. El panel derecho mostrará 5 tarjetas que se actualizan en vivo:
+   - 🎯 **Tema actual** — el subtema que se discute en este momento.
+   - ❓ **Preguntas planteadas** — preguntas que los participantes hicieron.
+   - 🤔 **Dudas detectadas** — ambigüedades o contradicciones (con cita literal).
+   - 💡 **Te sugiero preguntar** — preguntas que TÚ podrías hacer para aclarar. **Clic en una y se copia al portapapeles**.
+   - ✅ **Decisiones / Action items** — acuerdos y tareas asignadas.
+4. Abajo del panel hay una consola **📜 Logs** para ver qué está pasando (conexión, análisis, errores).
+5. Al detener la grabación, en la carpeta de la sesión aparecen además de los archivos de siempre:
+   - `copilot_state.json` — estado estructurado final
+   - `copilot_transcripcion_vivo.txt` — transcripción del streaming
+   - `copilot_resumen.md` — **acta final** generada con Claude Sonnet 4.6
+
+### Stack del copiloto
+
+| Componente | Servicio | Modelo |
+|---|---|---|
+| Transcripción en vivo | AssemblyAI Universal-Streaming v3 | `u3-rt-pro` (multilingüe, español nativo) |
+| Análisis incremental | Anthropic Claude | `claude-haiku-4-5` con prompt caching |
+| Acta final | Anthropic Claude | `claude-sonnet-4-6` |
+
+> **Costo estimado**: ~$1.50–2.00 por hora de reunión (transcripción + LLM con caching).
 
 ---
 
@@ -107,11 +141,18 @@ Diagnóstico rápido sin grabar:
 │   └── session_*/                # Carpetas creadas al activar Modo Compañero
 └── src/
     ├── audio/              # Grabación, dispositivos, visualizador CLI, processor
-    ├── transcription/      # AssemblyAI
+    │   └── streaming_helper.py   # Downmix + resample sys+mic a 16k mono para streaming
+    ├── transcription/      # AssemblyAI batch (post-grabación)
     ├── analysis/           # Chat IA + resumen (OpenRouter / Claude)
+    ├── copilot/            # Copiloto en vivo
+    │   ├── state.py              # MeetingState (tema, preguntas, dudas, decisiones)
+    │   ├── analyzer.py           # Cliente Anthropic con prompt caching
+    │   ├── streaming_transcriber.py  # Cliente WS Universal-Streaming v3
+    │   ├── coordinator.py        # Orquestador: buffer + análisis cada 25s
+    │   └── logbus.py             # Bus de logs in-memory para la UI
     ├── companion/          # Servidor Flask local + página móvil (QR + uploads)
     │   ├── server.py
     │   └── templates/companion.html
     ├── config/             # SSL, settings (CHUNK_SIZE, MIC_GAIN, claves)
-    └── ui/                 # GUI (CustomTkinter), widgets (waveform, sessions, etc.), menús CLI
+    └── ui/                 # GUI (CustomTkinter), widgets (waveform, copilot panel, sessions), menús CLI
 ```

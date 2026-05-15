@@ -10,13 +10,15 @@ import customtkinter as ctk #type: ignore
 import pyaudiowpatch as pyaudio #type: ignore
 from PIL import ImageGrab, Image, ImageTk
 
-from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList, WaveformVisualizer
+from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList, WaveformVisualizer, CopilotPanel
 from ..audio.devices import list_audio_devices
 from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone, test_dual_channels
 from ..audio.processor import combine_frames
+from ..audio.streaming_helper import AudioStreamConverter
 from ..transcription.transcriber import transcribe_audio
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
 from ..companion.server import CompanionServer
+from ..copilot import CopilotAnalyzer, CopilotCoordinator, StreamingTranscriber, MeetingState, logbus
 
 
 class EntenderGUI(ctk.CTk):
@@ -41,6 +43,12 @@ class EntenderGUI(ctk.CTk):
         self.preview_active = False
         self.preview_streams = []
         self.preview_thread = None
+        # Copiloto
+        self.copilot_enabled = False
+        self.copilot_coordinator: CopilotCoordinator | None = None
+        self.copilot_transcriber: StreamingTranscriber | None = None
+        self.copilot_analyzer: CopilotAnalyzer | None = None
+        self.audio_converter: AudioStreamConverter | None = None
         self.create_widgets()
         self.load_sessions()
         self.bind_keyboard_shortcuts()
@@ -180,6 +188,16 @@ class EntenderGUI(ctk.CTk):
             command=self.toggle_companion_mode
         )
         self.companion_btn.pack(pady=5, fill="x")
+
+        self.copilot_btn = ctk.CTkButton(
+            bottom_frame,
+            text="🤖 Activar Copiloto",
+            fg_color="#0f766e",
+            hover_color="#14b8a6",
+            height=30,
+            command=self.toggle_copilot
+        )
+        self.copilot_btn.pack(pady=5, fill="x")
     
     def create_main_content(self):
         self.main_content = ctk.CTkFrame(self)
@@ -199,10 +217,23 @@ class EntenderGUI(ctk.CTk):
         self.create_tests_tab()
     
     def create_recording_tab(self):
-        # Main container with centering
-        self.recording_content = ctk.CTkFrame(self.tab_recording, fg_color="transparent")
-        self.recording_content.pack(expand=True, fill="both", padx=40, pady=20)
-        
+        # Two-column wrapper: left = controls/waveform, right = copilot panel
+        wrapper = ctk.CTkFrame(self.tab_recording, fg_color="transparent")
+        wrapper.pack(expand=True, fill="both", padx=20, pady=20)
+
+        self.recording_content = ctk.CTkFrame(wrapper, fg_color="transparent")
+        self.recording_content.pack(side="left", expand=True, fill="both", padx=(0, 10))
+
+        self.copilot_panel = CopilotPanel(wrapper, on_copy=self._copy_to_clipboard, width=360)
+        self.copilot_panel.pack(side="right", fill="y", padx=(10, 0))
+        self.copilot_panel.pack_propagate(False)
+        self.copilot_panel.configure(width=360)
+
+        # Volcar logs ya emitidos + suscribirse a futuros
+        for line in logbus.snapshot():
+            self.copilot_panel.append_log(line)
+        logbus.subscribe(lambda line: self.after(0, self.copilot_panel.append_log, line))
+
         # 1. Timer Display (Huge)
         self.timer_frame = ctk.CTkFrame(self.recording_content, fg_color="#222222", corner_radius=20)
         self.timer_frame.pack(fill="x", pady=(20, 30))
@@ -631,6 +662,9 @@ class EntenderGUI(ctk.CTk):
                 print(f"Error refrescando QR companion: {e}")
             self.after(1000, self._poll_companion_uploads)
 
+        if self.copilot_enabled:
+            self._start_copilot_pipeline()
+
         self.recording_thread = threading.Thread(target=self.recording_loop, daemon=True)
         self.recording_thread.start()
         self.update_gui_visuals()
@@ -687,7 +721,18 @@ class EntenderGUI(ctk.CTk):
                                frames_per_buffer=CHUNK_SIZE)
             
             self.streams = [system_stream, mic_stream]
-            
+            # Guardar params para que el copiloto pueda crear su converter
+            # incluso si se activa a mitad de grabación
+            self._stream_system_channels = system_channels
+            self._stream_mic_channels = mic_channels
+
+            if self.copilot_enabled and self.copilot_transcriber:
+                self.audio_converter = AudioStreamConverter(
+                    source_rate=RATE,
+                    system_channels=system_channels,
+                    mic_channels=mic_channels,
+                )
+
             while self.recording:
                 try:
                     system_data = system_stream.read(CHUNK_SIZE, exception_on_overflow=False)
@@ -695,6 +740,23 @@ class EntenderGUI(ctk.CTk):
 
                     combined_frame = combine_frames(system_data, mic_data, system_channels, mic_channels)
                     self.frames.append(combined_frame)
+
+                    # Tap para el copiloto: crear converter on-demand si se activa
+                    # en caliente, luego convertir y enviar al streaming transcriber
+                    if self.copilot_transcriber and not self.audio_converter:
+                        self.audio_converter = AudioStreamConverter(
+                            source_rate=RATE,
+                            system_channels=system_channels,
+                            mic_channels=mic_channels,
+                        )
+                        logbus.log("[Copilot] Audio converter creado en caliente")
+                    if self.audio_converter and self.copilot_transcriber:
+                        try:
+                            pcm16k = self.audio_converter.convert(system_data, mic_data)
+                            if pcm16k:
+                                self.copilot_transcriber.feed(pcm16k)
+                        except Exception as e:
+                            logbus.log(f"[Copilot] tap fallo: {e}")
 
                     # Calcular nivel y alimentar waveforms (sin tocar UI desde este hilo)
                     mic_samples = array.array('h', mic_data)
@@ -736,7 +798,8 @@ class EntenderGUI(ctk.CTk):
     
     def _save_and_transcribe_thread(self):
         import wave
-        
+        import json
+
         try:
             final_audio_path = os.path.join(self.folder, "audio_total.wav")
             with wave.open(final_audio_path, 'wb') as wf:
@@ -744,14 +807,52 @@ class EntenderGUI(ctk.CTk):
                 wf.setsampwidth(pyaudio.PyAudio().get_sample_size(pyaudio.paInt16))
                 wf.setframerate(self.RATE)
                 wf.writeframes(b''.join(self.frames))
-            
+
+            # Detener pipeline del copiloto y persistir estado/resumen final
+            copilot_state = None
+            copilot_transcript = ""
+            if self.copilot_coordinator:
+                try:
+                    copilot_state = self.copilot_coordinator.state
+                    copilot_transcript = self.copilot_coordinator.get_full_transcript()
+                    self.copilot_coordinator.stop(run_final_analysis=True)
+                except Exception as e:
+                    print(f"[Copilot] error al detener pipeline: {e}")
+                # transcriber se cierra en _stop_copilot_pipeline
+                try:
+                    if self.copilot_transcriber:
+                        self.copilot_transcriber.stop()
+                except Exception:
+                    pass
+                self.copilot_coordinator = None
+                self.copilot_transcriber = None
+                self.audio_converter = None
+
+            if copilot_state and copilot_state.total_analyses > 0:
+                try:
+                    with open(os.path.join(self.folder, "copilot_state.json"), "w", encoding="utf-8") as f:
+                        f.write(copilot_state.to_json())
+                    if copilot_transcript:
+                        with open(os.path.join(self.folder, "copilot_transcripcion_vivo.txt"), "w", encoding="utf-8") as f:
+                            f.write(copilot_transcript)
+                except Exception as e:
+                    print(f"[Copilot] no se pudo persistir estado: {e}")
+
+                if self.copilot_analyzer:
+                    try:
+                        print("\n🤖 Generando acta final del copiloto...")
+                        acta = self.copilot_analyzer.final_summary(copilot_state, copilot_transcript)
+                        with open(os.path.join(self.folder, "copilot_resumen.md"), "w", encoding="utf-8") as f:
+                            f.write(acta)
+                    except Exception as e:
+                        print(f"[Copilot] resumen final fallo: {e}")
+
             print(f"\n🤖 Generando transcripción FINAL de la sesión completa...")
-            # Todo: Capture output or provide callback for progress
             transcribe_audio(final_audio_path, self.screenshots_log, output_folder=self.folder)
-            
+
             # Schedule UI update on main thread
             self.after(0, self._on_transcription_complete)
-            
+
         except Exception as e:
             print(f"Error saving/transcribing: {e}")
             self.after(0, lambda: self.status_indicator.set_status("idle")) # Or error status
@@ -1194,6 +1295,109 @@ class EntenderGUI(ctk.CTk):
         self.companion_status_label.configure(text="🔴 Servidor inactivo", text_color="#aa3333")
         self.companion_btn.configure(text="📱 Modo Compañero")
 
+    def toggle_copilot(self):
+        if not self.copilot_enabled:
+            self._enable_copilot()
+        else:
+            self._disable_copilot()
+
+    def _enable_copilot(self):
+        try:
+            self.copilot_analyzer = CopilotAnalyzer()
+            logbus.log("[Copilot] Analyzer creado (Anthropic OK)")
+        except Exception as e:
+            logbus.log(f"[Copilot] No se pudo iniciar: {e}")
+            self.copilot_panel.summary_label.configure(
+                text=f"❌ {e}", text_color="#ef4444"
+            )
+            return
+        self.copilot_enabled = True
+        self.copilot_btn.configure(text="🤖 Copiloto Activo", fg_color="#14b8a6")
+        self.copilot_panel.set_status("listo")
+        # Si ya estás grabando, arrancar el pipeline al toque
+        if self.recording:
+            logbus.log("[Copilot] Activado durante grabación: arrancando pipeline...")
+            self._start_copilot_pipeline()
+            self.copilot_panel.summary_label.configure(
+                text="Capturando audio en vivo. Primer análisis en ~25s.",
+                text_color="#aaaaaa",
+            )
+        else:
+            self.copilot_panel.summary_label.configure(
+                text="Listo. El copiloto se activará al iniciar la grabación.",
+                text_color="#aaaaaa",
+            )
+
+    def _disable_copilot(self):
+        self._stop_copilot_pipeline()
+        self.copilot_enabled = False
+        self.copilot_analyzer = None
+        self.copilot_btn.configure(text="🤖 Activar Copiloto", fg_color="#0f766e")
+        self.copilot_panel.reset()
+
+    def _start_copilot_pipeline(self):
+        if not self.copilot_enabled or not self.copilot_analyzer:
+            logbus.log("[Copilot] _start_copilot_pipeline: no enabled o sin analyzer")
+            return
+        try:
+            logbus.log("[Copilot] Creando coordinator...")
+            self.copilot_coordinator = CopilotCoordinator(
+                analyzer=self.copilot_analyzer,
+                on_state_update=self._copilot_on_state_update,
+                on_status=self._copilot_on_status,
+            )
+            logbus.log("[Copilot] Creando streaming transcriber...")
+            self.copilot_transcriber = StreamingTranscriber()
+            self.copilot_coordinator.attach_transcriber(self.copilot_transcriber)
+            logbus.log("[Copilot] Conectando a AssemblyAI streaming...")
+            self.copilot_transcriber.start()
+            self.copilot_coordinator.start()
+            self.copilot_panel.set_status("listo")
+            logbus.log("[Copilot] Pipeline iniciado OK")
+        except Exception as e:
+            logbus.log(f"[Copilot] Pipeline no arrancó: {e}")
+            import traceback
+            tb = traceback.format_exc()
+            for line in tb.splitlines():
+                logbus.log(line)
+            self.copilot_panel.summary_label.configure(
+                text=f"❌ Pipeline: {e}", text_color="#ef4444"
+            )
+            self._stop_copilot_pipeline()
+
+    def _stop_copilot_pipeline(self, run_final: bool = True):
+        if self.copilot_coordinator:
+            try:
+                self.copilot_coordinator.stop(run_final_analysis=run_final)
+            except Exception as e:
+                print(f"[Copilot] stop coordinator: {e}")
+        if self.copilot_transcriber:
+            try:
+                self.copilot_transcriber.stop()
+            except Exception as e:
+                print(f"[Copilot] stop transcriber: {e}")
+        # Coordinator y transcriber se descartan; el analyzer se conserva
+        # mientras el copiloto siga "habilitado".
+        self.copilot_coordinator = None
+        self.copilot_transcriber = None
+        self.audio_converter = None
+
+    def _copilot_on_state_update(self, state: MeetingState):
+        # Llamado desde el thread del coordinator -> bounce al hilo Tk
+        self.after(0, lambda s=state: self.copilot_panel.update_state(s))
+
+    def _copilot_on_status(self, status: str):
+        self.after(0, lambda st=status: self.copilot_panel.set_status(st))
+
+    def _copy_to_clipboard(self, text: str):
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+            self.update()
+            print(f"[Copilot] Copiado al portapapeles: {text[:60]}...")
+        except Exception as e:
+            print(f"[Copilot] Copy fallo: {e}")
+
     def _poll_companion_uploads(self):
         """Watch the companion upload folder while recording and import new
         photos into the active session as screenshots."""
@@ -1325,6 +1529,7 @@ class EntenderGUI(ctk.CTk):
             self.recording = False
             if self.companion_server:
                 self.companion_server.stop()
+            self._stop_copilot_pipeline(run_final=False)
         except Exception:
             pass
         self.destroy()

@@ -9,4 +9,7 @@ customtkinter==5.2.2
 flask
 qrcode[pil]
 httpx
+anthropic
+websocket-client
+audioop-lts; python_version >= "3.13"
 pyinstaller

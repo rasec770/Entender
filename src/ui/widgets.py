@@ -1,3 +1,5 @@
+import time
+
 import customtkinter as ctk
 import array
 from collections import deque
@@ -361,3 +363,202 @@ class SessionList(ctk.CTkScrollableFrame):
     def delete_session(self, session):
         if self.on_delete:
             self.on_delete(session)
+
+
+class CopilotPanel(ctk.CTkFrame):
+    """Panel lateral que muestra el estado vivo del Copiloto.
+
+    Cinco tarjetas: Tema actual, Preguntas planteadas, Dudas, Preguntas
+    sugeridas (clicables -> portapapeles), Decisiones / Action items.
+    """
+
+    def __init__(self, master, on_copy=None, **kwargs):
+        super().__init__(master, fg_color="#161616", corner_radius=10, **kwargs)
+        self.on_copy = on_copy
+        self._cards = {}
+        self._last_update_ts = 0.0
+        self.create_widgets()
+
+    def create_widgets(self):
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", padx=12, pady=(10, 4))
+
+        ctk.CTkLabel(
+            header,
+            text="🤖 Copiloto",
+            font=("Arial", 16, "bold"),
+            text_color="#e0e0e0",
+        ).pack(side="left")
+
+        self.status_label = ctk.CTkLabel(
+            header,
+            text="● Inactivo",
+            font=("Arial", 11, "bold"),
+            text_color="#666666",
+        )
+        self.status_label.pack(side="right")
+
+        self.summary_label = ctk.CTkLabel(
+            self,
+            text="Activa el copiloto desde la barra lateral para empezar.",
+            font=("Arial", 11, "italic"),
+            text_color="#888888",
+            wraplength=320,
+            justify="left",
+        )
+        self.summary_label.pack(fill="x", padx=12, pady=(0, 6))
+
+        self.scroll = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.scroll.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+
+        self._build_card("tema", "🎯 Tema actual", "#1f3a52")
+        self._build_card("preguntas", "❓ Preguntas planteadas", "#3a2a52")
+        self._build_card("dudas", "🤔 Dudas detectadas", "#52401f")
+        self._build_card("sugeridas", "💡 Te sugiero preguntar", "#1f5238")
+        self._build_card("decisiones", "✅ Decisiones / Action items", "#522a2a")
+
+        # Consola de logs (siempre visible, abajo)
+        log_header = ctk.CTkFrame(self, fg_color="transparent")
+        log_header.pack(fill="x", padx=12, pady=(4, 2))
+        ctk.CTkLabel(
+            log_header,
+            text="📜 Logs",
+            font=("Arial", 11, "bold"),
+            text_color="#999999",
+        ).pack(side="left")
+
+        self.log_box = ctk.CTkTextbox(
+            self,
+            height=120,
+            fg_color="#0d0d0d",
+            text_color="#a0e0a0",
+            font=("Consolas", 10),
+            wrap="word",
+        )
+        self.log_box.pack(fill="x", padx=12, pady=(0, 10))
+        self.log_box.configure(state="disabled")
+
+    def append_log(self, line: str):
+        try:
+            self.log_box.configure(state="normal")
+            self.log_box.insert("end", line + "\n")
+            self.log_box.see("end")
+            self.log_box.configure(state="disabled")
+        except Exception:
+            pass
+
+    def _build_card(self, key, title, accent):
+        card = ctk.CTkFrame(self.scroll, fg_color="#1e1e1e", corner_radius=8)
+        card.pack(fill="x", pady=4, padx=2)
+
+        title_bar = ctk.CTkFrame(card, fg_color=accent, corner_radius=6, height=26)
+        title_bar.pack(fill="x", padx=2, pady=(2, 0))
+        title_bar.pack_propagate(False)
+
+        ctk.CTkLabel(
+            title_bar,
+            text=title,
+            font=("Arial", 11, "bold"),
+            text_color="#e8e8e8",
+        ).pack(side="left", padx=10)
+
+        body = ctk.CTkFrame(card, fg_color="transparent")
+        body.pack(fill="x", padx=8, pady=(4, 8))
+
+        self._cards[key] = {"frame": body, "items": []}
+
+    def set_status(self, status: str):
+        if status == "analizando":
+            self.status_label.configure(text="● Analizando...", text_color="#e6a800")
+        elif status == "listo":
+            self.status_label.configure(text="● En vivo", text_color="#22c55e")
+        elif status == "error":
+            self.status_label.configure(text="● Error", text_color="#aa3333")
+        elif status == "inactivo":
+            self.status_label.configure(text="● Inactivo", text_color="#666666")
+        else:
+            self.status_label.configure(text=f"● {status}", text_color="#aaaaaa")
+
+    def update_state(self, state):
+        self._last_update_ts = time.time()
+
+        summary = state.resumen_corto or "Esperando contexto..."
+        analyses = state.total_analyses
+        self.summary_label.configure(
+            text=f"{summary}  ({analyses} análisis)"
+        )
+
+        self._render_text(self._cards["tema"], [state.tema_actual or "(sin tema definido aún)"])
+
+        preguntas = [
+            f"{'✓ ' if q.answered else '• '}{q.text}"
+            for q in state.preguntas_planteadas
+        ]
+        self._render_text(self._cards["preguntas"], preguntas[-12:] if preguntas else ["(ninguna por ahora)"])
+
+        dudas = []
+        for d in state.dudas[-10:]:
+            line = f"• {d.text}"
+            if d.quote:
+                line += f"\n   ↳ \"{d.quote}\""
+            dudas.append(line)
+        self._render_text(self._cards["dudas"], dudas if dudas else ["(ninguna detectada)"])
+
+        self._render_chips(self._cards["sugeridas"], state.preguntas_sugeridas)
+
+        decisiones = []
+        for d in state.decisiones:
+            tag = "📌" if d.kind == "decision" else "▶"
+            line = f"{tag} {d.text}"
+            if d.owner:
+                line += f"  [{d.owner}]"
+            decisiones.append(line)
+        self._render_text(self._cards["decisiones"], decisiones if decisiones else ["(ninguna)"])
+
+    def _render_text(self, card, lines):
+        for w in card["frame"].winfo_children():
+            w.destroy()
+        for line in lines:
+            ctk.CTkLabel(
+                card["frame"],
+                text=line,
+                font=("Arial", 11),
+                text_color="#cccccc",
+                wraplength=300,
+                justify="left",
+                anchor="w",
+            ).pack(fill="x", anchor="w", pady=1)
+
+    def _render_chips(self, card, suggestions):
+        for w in card["frame"].winfo_children():
+            w.destroy()
+        if not suggestions:
+            ctk.CTkLabel(
+                card["frame"],
+                text="(esperando sugerencias)",
+                font=("Arial", 11, "italic"),
+                text_color="#888888",
+            ).pack(anchor="w")
+            return
+        for s in suggestions:
+            btn = ctk.CTkButton(
+                card["frame"],
+                text=s,
+                font=("Arial", 11),
+                fg_color="#264a36",
+                hover_color="#2f6048",
+                anchor="w",
+                height=30,
+                command=lambda text=s: self._copy(text),
+            )
+            btn.pack(fill="x", pady=2)
+
+    def _copy(self, text):
+        if self.on_copy:
+            self.on_copy(text)
+
+    def reset(self):
+        self.summary_label.configure(text="Esperando contexto...")
+        for key in self._cards:
+            self._render_text(self._cards[key], ["(sin datos)"])
+        self.set_status("inactivo")
