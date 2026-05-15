@@ -20,6 +20,7 @@ from urllib.parse import urlencode
 import websocket  # type: ignore  (websocket-client)
 
 from .logbus import log
+from .cost_tracker import CostTracker
 
 
 WS_URL = "wss://streaming.assemblyai.com/v3/ws"
@@ -40,6 +41,7 @@ class StreamingTranscriber:
         format_turns: bool = True,
         speech_model: str = "u3-rt-pro",
         prompt: Optional[str] = DEFAULT_PROMPT,
+        cost_tracker: Optional[CostTracker] = None,
     ):
         self.on_partial = on_partial
         self.on_final = on_final
@@ -50,6 +52,7 @@ class StreamingTranscriber:
         self.format_turns = format_turns
         self.speech_model = speech_model
         self.prompt = prompt
+        self.cost_tracker = cost_tracker
 
         self._ws: Optional[websocket.WebSocketApp] = None
         self._thread: Optional[threading.Thread] = None
@@ -152,6 +155,9 @@ class StreamingTranscriber:
             self._ws.send(chunk, opcode=websocket.ABNF.OPCODE_BINARY)
             prev = self._bytes_fed
             self._bytes_fed += len(chunk)
+            if self.cost_tracker:
+                chunk_seconds = len(chunk) / (self.sample_rate * 2)
+                self.cost_tracker.add_audio_seconds(chunk_seconds)
             if self._bytes_fed // self._feed_log_every != prev // self._feed_log_every:
                 seconds = self._bytes_fed / (self.sample_rate * 2)
                 log(f"[Streaming] {seconds:.1f}s de audio enviado")

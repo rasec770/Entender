@@ -12,6 +12,7 @@ from anthropic import Anthropic
 
 from .state import MeetingState
 from .logbus import log
+from .cost_tracker import CostTracker
 
 
 COPILOT_MODEL_LIVE = "claude-haiku-4-5"
@@ -67,7 +68,8 @@ Schema exacto de tu respuesta:
 
 
 class CopilotAnalyzer:
-    def __init__(self, api_key: Optional[str] = None, model: str = COPILOT_MODEL_LIVE):
+    def __init__(self, api_key: Optional[str] = None, model: str = COPILOT_MODEL_LIVE,
+                 cost_tracker: Optional[CostTracker] = None):
         self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY")
         if not self.api_key:
             raise RuntimeError(
@@ -75,6 +77,7 @@ class CopilotAnalyzer:
             )
         self.client = Anthropic(api_key=self.api_key)
         self.model = model
+        self.cost_tracker = cost_tracker
 
     def analyze_block(
         self, state: MeetingState, new_text: str, max_tokens: int = 1024
@@ -106,6 +109,15 @@ class CopilotAnalyzer:
             messages=[{"role": "user", "content": user_message}],
         )
 
+        if self.cost_tracker:
+            u = response.usage
+            self.cost_tracker.add_haiku_usage(
+                input_tokens=getattr(u, "input_tokens", 0) or 0,
+                output_tokens=getattr(u, "output_tokens", 0) or 0,
+                cache_creation_input_tokens=getattr(u, "cache_creation_input_tokens", 0) or 0,
+                cache_read_input_tokens=getattr(u, "cache_read_input_tokens", 0) or 0,
+            )
+
         text = "".join(
             block.text for block in response.content if getattr(block, "type", "") == "text"
         )
@@ -136,6 +148,12 @@ class CopilotAnalyzer:
             max_tokens=max_tokens,
             messages=[{"role": "user", "content": prompt}],
         )
+        if self.cost_tracker:
+            u = response.usage
+            self.cost_tracker.add_sonnet_usage(
+                input_tokens=getattr(u, "input_tokens", 0) or 0,
+                output_tokens=getattr(u, "output_tokens", 0) or 0,
+            )
         return "".join(
             block.text for block in response.content if getattr(block, "type", "") == "text"
         )

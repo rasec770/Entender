@@ -18,7 +18,7 @@ from ..audio.streaming_helper import AudioStreamConverter
 from ..transcription.transcriber import transcribe_audio
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
 from ..companion.server import CompanionServer
-from ..copilot import CopilotAnalyzer, CopilotCoordinator, StreamingTranscriber, MeetingState, logbus
+from ..copilot import CopilotAnalyzer, CopilotCoordinator, StreamingTranscriber, MeetingState, CostTracker, logbus
 
 
 class EntenderGUI(ctk.CTk):
@@ -49,6 +49,7 @@ class EntenderGUI(ctk.CTk):
         self.copilot_transcriber: StreamingTranscriber | None = None
         self.copilot_analyzer: CopilotAnalyzer | None = None
         self.audio_converter: AudioStreamConverter | None = None
+        self.cost_tracker: CostTracker | None = None
         self.create_widgets()
         self.load_sessions()
         self.bind_keyboard_shortcuts()
@@ -68,136 +69,151 @@ class EntenderGUI(ctk.CTk):
         self.create_main_content()
     
     def create_sidebar(self):
-        # Sidebar with distinct background
-        self.sidebar = ctk.CTkFrame(self, width=280, fg_color="#1a1a1a", corner_radius=0)
+        self.sidebar = ctk.CTkFrame(self, width=260, fg_color="#161616", corner_radius=0)
         self.sidebar.pack(side="left", fill="y")
-        
-        # Branding / Title
+        self.sidebar.pack_propagate(False)
+
+        # --- Branding compacto ---
         title_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        title_frame.pack(pady=(30, 20), padx=20, fill="x")
-        
+        title_frame.pack(pady=(20, 4), padx=18, fill="x")
+
         ctk.CTkLabel(
             title_frame,
             text="🎙️ ENTENDER",
-            font=("Roboto", 28, "bold"),
-            text_color="#ffffff"
-        ).pack(anchor="center")
-        
+            font=("Roboto", 22, "bold"),
+            text_color="#ffffff",
+        ).pack(anchor="w")
         ctk.CTkLabel(
             title_frame,
-            text="Sistema de Grabación Pro",
-            font=("Arial", 12),
-            text_color="#666666"
-        ).pack(anchor="center")
-        
-        # Status Indicator
+            text="Sistema de Grabación",
+            font=("Arial", 10),
+            text_color="#666666",
+        ).pack(anchor="w", pady=(0, 4))
+
+        # --- Status compacto (sin verde fluorescente) ---
         self.status_indicator = StatusIndicator(self.sidebar)
-        self.status_indicator.pack(pady=10, fill="x", padx=15)
-        
-        # Audio Visualizer (Smaller, integrated)
-        vis_frame = ctk.CTkFrame(self.sidebar, fg_color="#2b2b2b", corner_radius=10)
-        vis_frame.pack(pady=15, padx=15, fill="x")
-        
-        ctk.CTkLabel(vis_frame, text="Monitor de Audio", font=("Arial", 10, "bold"), text_color="#888888").pack(pady=(5,0))
-        self.audio_visualizer = AudioVisualizer(vis_frame, width=220, height=80)
-        self.audio_visualizer.pack(pady=5, padx=10, fill="x")
-        
-        # Device Selection
-        devices_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        devices_frame.pack(pady=10, fill="x", padx=15)
-        
+        self.status_indicator.pack(pady=(4, 12), fill="x", padx=18)
+
+        # --- Sección Audio ---
+        self._sidebar_section_label("ENTRADA DE AUDIO")
+
+        mic_box = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        mic_box.pack(fill="x", padx=18, pady=(0, 6))
         self.mic_selector = DeviceSelector(
-            devices_frame,
-            device_type="input",
-            on_change=self.on_device_change
+            mic_box, device_type="input", on_change=self.on_device_change
         )
         self.mic_selector.pack(fill="x")
-        
-        # Divider
-        ctk.CTkFrame(self.sidebar, height=2, fg_color="#333333").pack(fill="x", padx=20, pady=20)
-        
-        # Controls
-        controls_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        controls_frame.pack(pady=0, fill="x", padx=15)
-        
+
+        # Monitor de audio compacto
+        self.audio_visualizer = AudioVisualizer(self.sidebar, width=220, height=42)
+        self.audio_visualizer.pack(padx=18, pady=(2, 14), fill="x")
+
+        # --- Controles de grabación ---
+        self._sidebar_section_label("GRABACIÓN")
+
+        controls = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        controls.pack(fill="x", padx=18, pady=(0, 6))
+
         self.start_btn = ctk.CTkButton(
-            controls_frame,
-            text="▶ INICIAR GRABACIÓN",
+            controls,
+            text="▶ INICIAR",
             font=("Arial", 13, "bold"),
-            fg_color="#00aa00",
-            hover_color="#00cc00",
-            height=45,
-            command=self.start_recording
+            fg_color="#16a34a",
+            hover_color="#22c55e",
+            height=42,
+            command=self.start_recording,
         )
-        self.start_btn.pack(pady=8, fill="x")
-        
+        self.start_btn.pack(pady=(0, 6), fill="x")
+
         self.stop_btn = ctk.CTkButton(
-            controls_frame,
+            controls,
             text="⏹ DETENER",
             font=("Arial", 13, "bold"),
-            fg_color="#aa0000",
-            hover_color="#cc0000",
-            height=45,
+            fg_color="#b91c1c",
+            hover_color="#dc2626",
+            height=42,
             command=self.stop_recording,
-            state="disabled"
+            state="disabled",
         )
-        self.stop_btn.pack(pady=8, fill="x")
-        
-        self.screenshot_btn = ctk.CTkButton(
-            controls_frame,
-            text="📸 CAPTURA RÁPIDA (P)",
-            fg_color="#444444",
-            hover_color="#555555",
-            height=35,
-            command=self.take_screenshot,
-            state="disabled"
-        )
-        self.screenshot_btn.pack(pady=8, fill="x")
-        
-        # Bottom tools (pushed to bottom)
-        bottom_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        bottom_frame.pack(side="bottom", fill="x", padx=15, pady=20)
-        
-        self.refresh_btn = ctk.CTkButton(
-            bottom_frame,
-            text="Actualizar Disp.",
-            fg_color="transparent",
-            border_width=1,
-            text_color="#aaaaaa",
-            height=30,
-            command=self.refresh_devices
-        )
-        self.refresh_btn.pack(pady=5, fill="x")
-        
-        self.analyze_btn = ctk.CTkButton(
-            bottom_frame,
-            text="Analizar Sesión",
-            fg_color="#2c3e50",
-            hover_color="#34495e",
-            height=30,
-            command=self.analyze_session
-        )
-        self.analyze_btn.pack(pady=5, fill="x")
+        self.stop_btn.pack(pady=(0, 6), fill="x")
 
-        self.companion_btn = ctk.CTkButton(
-            bottom_frame,
-            text="📱 Modo Compañero",
-            fg_color="#5b21b6",
-            hover_color="#7c3aed",
-            height=30,
-            command=self.toggle_companion_mode
+        self.screenshot_btn = ctk.CTkButton(
+            controls,
+            text="📸 Captura (P)",
+            fg_color="#3a3a3a",
+            hover_color="#555555",
+            height=32,
+            command=self.take_screenshot,
+            state="disabled",
         )
-        self.companion_btn.pack(pady=5, fill="x")
+        self.screenshot_btn.pack(fill="x")
+
+        # --- Modos del Copiloto / Compañero ---
+        self._sidebar_section_label("MODOS")
+
+        modes = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        modes.pack(fill="x", padx=18, pady=(0, 6))
 
         self.copilot_btn = ctk.CTkButton(
-            bottom_frame,
+            modes,
             text="🤖 Activar Copiloto",
             fg_color="#0f766e",
             hover_color="#14b8a6",
-            height=30,
-            command=self.toggle_copilot
+            height=34,
+            command=self.toggle_copilot,
         )
-        self.copilot_btn.pack(pady=5, fill="x")
+        self.copilot_btn.pack(fill="x", pady=(0, 6))
+
+        self.companion_btn = ctk.CTkButton(
+            modes,
+            text="📱 Modo Compañero",
+            fg_color="#5b21b6",
+            hover_color="#7c3aed",
+            height=34,
+            command=self.toggle_companion_mode,
+        )
+        self.companion_btn.pack(fill="x")
+
+        # --- Footer: utilidades secundarias ---
+        footer = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        footer.pack(side="bottom", fill="x", padx=18, pady=14)
+
+        self.refresh_btn = ctk.CTkButton(
+            footer,
+            text="Actualizar Disp.",
+            fg_color="transparent",
+            border_width=1,
+            border_color="#333333",
+            text_color="#888888",
+            hover_color="#222222",
+            height=28,
+            font=("Arial", 10),
+            command=self.refresh_devices,
+        )
+        self.refresh_btn.pack(pady=(0, 4), fill="x")
+
+        self.analyze_btn = ctk.CTkButton(
+            footer,
+            text="Re-analizar Sesión",
+            fg_color="transparent",
+            border_width=1,
+            border_color="#333333",
+            text_color="#888888",
+            hover_color="#222222",
+            height=28,
+            font=("Arial", 10),
+            command=self.analyze_session,
+        )
+        self.analyze_btn.pack(fill="x")
+
+    def _sidebar_section_label(self, text: str):
+        ctk.CTkLabel(
+            self.sidebar,
+            text=text,
+            font=("Arial", 10, "bold"),
+            text_color="#555555",
+            anchor="w",
+        ).pack(fill="x", padx=18, pady=(8, 4))
     
     def create_main_content(self):
         self.main_content = ctk.CTkFrame(self)
@@ -789,6 +805,22 @@ class EntenderGUI(ctk.CTk):
                     except Exception as e:
                         print(f"[Copilot] resumen final fallo: {e}")
 
+                # Persistir costos
+                if self.cost_tracker:
+                    try:
+                        breakdown = self.cost_tracker.breakdown
+                        cost_path = os.path.join(self.folder, "copilot_costos.json")
+                        with open(cost_path, "w", encoding="utf-8") as f:
+                            json.dump(breakdown.to_dict(), f, ensure_ascii=False, indent=2)
+                        logbus.log(
+                            f"[Copilot] Costo total: ${breakdown.total_usd:.4f} "
+                            f"(streaming ${breakdown.streaming_usd:.4f}, "
+                            f"haiku ${breakdown.haiku_usd:.4f}, "
+                            f"sonnet ${breakdown.sonnet_usd:.4f})"
+                        )
+                    except Exception as e:
+                        logbus.log(f"[Copilot] no se pudo persistir costos: {e}")
+
             print(f"\n🤖 Generando transcripción FINAL de la sesión completa...")
             transcribe_audio(final_audio_path, self.screenshots_log, output_folder=self.folder)
 
@@ -1245,7 +1277,8 @@ class EntenderGUI(ctk.CTk):
 
     def _enable_copilot(self):
         try:
-            self.copilot_analyzer = CopilotAnalyzer()
+            self.cost_tracker = CostTracker(on_update=self._on_cost_update)
+            self.copilot_analyzer = CopilotAnalyzer(cost_tracker=self.cost_tracker)
             logbus.log("[Copilot] Analyzer creado (Anthropic OK)")
         except Exception as e:
             logbus.log(f"[Copilot] No se pudo iniciar: {e}")
@@ -1274,6 +1307,7 @@ class EntenderGUI(ctk.CTk):
         self._stop_copilot_pipeline()
         self.copilot_enabled = False
         self.copilot_analyzer = None
+        self.cost_tracker = None
         self.copilot_btn.configure(text="🤖 Activar Copiloto", fg_color="#0f766e")
         self.copilot_panel.reset()
 
@@ -1289,7 +1323,7 @@ class EntenderGUI(ctk.CTk):
                 on_status=self._copilot_on_status,
             )
             logbus.log("[Copilot] Creando streaming transcriber...")
-            self.copilot_transcriber = StreamingTranscriber()
+            self.copilot_transcriber = StreamingTranscriber(cost_tracker=self.cost_tracker)
             self.copilot_coordinator.attach_transcriber(self.copilot_transcriber)
             logbus.log("[Copilot] Conectando a AssemblyAI streaming...")
             self.copilot_transcriber.start()
@@ -1330,6 +1364,10 @@ class EntenderGUI(ctk.CTk):
 
     def _copilot_on_status(self, status: str):
         self.after(0, lambda st=status: self.copilot_panel.set_status(st))
+
+    def _on_cost_update(self, breakdown):
+        # Viene de threads del tracker (HTTP o feed audio) -> bounce a Tk
+        self.after(0, self.copilot_panel.update_cost, breakdown)
 
     def _copy_to_clipboard(self, text: str):
         try:

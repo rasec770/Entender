@@ -70,11 +70,13 @@ El Copiloto te ayuda a **entender la reunión mientras sucede** transcribiéndol
    - 🤔 **Dudas detectadas** — ambigüedades o contradicciones (con cita literal).
    - 💡 **Te sugiero preguntar** — preguntas que TÚ podrías hacer para aclarar. **Clic en una y se copia al portapapeles**.
    - ✅ **Decisiones / Action items** — acuerdos y tareas asignadas.
-4. Abajo del panel hay una consola **📜 Logs** para ver qué está pasando (conexión, análisis, errores).
-5. Al detener la grabación, en la carpeta de la sesión aparecen además de los archivos de siempre:
+4. En el header del panel se ve un badge **`💲 $0.012 · 1.5 min`** que se actualiza en vivo con el gasto acumulado de la sesión.
+5. Abajo del panel hay una consola **📜 Logs** (colapsable) para ver qué está pasando (conexión, análisis, errores).
+6. Al detener la grabación, en la carpeta de la sesión aparecen además de los archivos de siempre:
    - `copilot_state.json` — estado estructurado final
    - `copilot_transcripcion_vivo.txt` — transcripción del streaming
    - `copilot_resumen.md` — **acta final** generada con Claude Sonnet 4.6
+   - `copilot_costos.json` — desglose de costos (streaming, Haiku, Sonnet) con tokens reales
 
 ### Stack del copiloto
 
@@ -84,7 +86,27 @@ El Copiloto te ayuda a **entender la reunión mientras sucede** transcribiéndol
 | Análisis incremental | Anthropic Claude | `claude-haiku-4-5` con prompt caching |
 | Acta final | Anthropic Claude | `claude-sonnet-4-6` |
 
-> **Costo estimado**: ~$1.50–2.00 por hora de reunión (transcripción + LLM con caching).
+### 💲 Tarifas y estimación de costo
+
+Precios vigentes a mayo 2026 (USD):
+
+| Servicio | Tarifa |
+|---|---|
+| AssemblyAI streaming (`u3-rt-pro`) | **$0.45/h** ($0.0075/min) |
+| Claude Haiku 4.5 — input / output | $1.00 / $5.00 por 1M tokens |
+| Claude Haiku 4.5 — cache write / read | $1.25 / **$0.10** por 1M tokens (−90% en lecturas) |
+| Claude Sonnet 4.6 — input / output | $3.00 / $15.00 por 1M tokens |
+
+**Estimación para 1 hora de reunión** (~144 análisis Haiku + 1 resumen Sonnet con prompt caching agresivo):
+
+| Servicio | Costo aprox. |
+|---|---|
+| Streaming AssemblyAI | $0.45 |
+| Análisis Haiku (incremental) | $0.63 |
+| Resumen final Sonnet | $0.06 |
+| **Total/hora** | **~$1.14** |
+
+Los precios pueden cambiar — verifica las constantes en `src/copilot/cost_tracker.py` si necesitas ajustarlas.
 
 ---
 
@@ -149,6 +171,7 @@ Diagnóstico rápido sin grabar:
     │   ├── analyzer.py           # Cliente Anthropic con prompt caching
     │   ├── streaming_transcriber.py  # Cliente WS Universal-Streaming v3
     │   ├── coordinator.py        # Orquestador: buffer + análisis cada 25s
+    │   ├── cost_tracker.py       # Acumulador de costos por sesión
     │   └── logbus.py             # Bus de logs in-memory para la UI
     ├── companion/          # Servidor Flask local + página móvil (QR + uploads)
     │   ├── server.py

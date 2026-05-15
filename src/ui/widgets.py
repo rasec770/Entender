@@ -178,32 +178,30 @@ class StatusIndicator(ctk.CTkFrame):
         super().__init__(master, fg_color="transparent", **kwargs)
         self.status = "idle"
         self.create_widgets()
-    
+
     def create_widgets(self):
-        self.badge = ctk.CTkButton(
+        self.badge = ctk.CTkLabel(
             self,
-            text="● LISTO",
-            font=("Arial", 12, "bold"),
-            fg_color="#333333",
-            text_color="#aaaaaa",
-            hover=False,
-            height=28,
-            corner_radius=14,
-            state="disabled"
+            text="● Listo",
+            font=("Arial", 11, "bold"),
+            text_color="#888888",
+            fg_color="#222222",
+            corner_radius=6,
+            height=26,
+            anchor="center",
         )
-        self.badge.pack(fill="x", padx=10)
+        self.badge.pack(fill="x")
 
     def set_status(self, status):
         self.status = status
-        
         if status == "idle":
-            self.badge.configure(text="● INACTIVO", fg_color="#333333", text_color="#aaaaaa")
+            self.badge.configure(text="● Listo", fg_color="#222222", text_color="#888888")
         elif status == "recording":
-            self.badge.configure(text="● GRABANDO", fg_color="#aa0000", text_color="#ffffff")
+            self.badge.configure(text="● Grabando", fg_color="#3a1212", text_color="#f87171")
         elif status == "processing":
-            self.badge.configure(text="● PROCESANDO", fg_color="#d35400", text_color="#ffffff")
+            self.badge.configure(text="● Procesando", fg_color="#3a2812", text_color="#fbbf24")
         elif status == "ready":
-            self.badge.configure(text="● EN ESPERA", fg_color="#27ae60", text_color="#ffffff")
+            self.badge.configure(text="● Sesión lista", fg_color="#13321f", text_color="#86efac")
 
 
 class DeviceSelector(ctk.CTkFrame):
@@ -407,6 +405,14 @@ class CopilotPanel(ctk.CTkFrame):
         )
         self.status_label.pack(side="right")
 
+        self.cost_label = ctk.CTkLabel(
+            header,
+            text="💲 $0.0000",
+            font=("Consolas", 12, "bold"),
+            text_color="#e6a800",
+        )
+        self.cost_label.pack(side="right", padx=(0, 14))
+
         # Resumen corto debajo del header
         self.summary_label = ctk.CTkLabel(
             self,
@@ -449,10 +455,53 @@ class CopilotPanel(ctk.CTkFrame):
         body = ctk.CTkScrollableFrame(card, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=4, pady=(4, 6))
 
-        self._cards[key] = {"frame": body, "items": [], "last_w": 0, "wrap": 210}
+        canvas = getattr(body, "_parent_canvas", None)
+        def _on_wheel(event, c=canvas):
+            if c is None:
+                return
+            try:
+                c.yview_scroll(int(-1 * (event.delta / 120)), "units")
+            except Exception:
+                pass
+            return "break"
+        self._cards[key] = {
+            "frame": body,
+            "items": [],
+            "last_w": 0,
+            "wrap": 210,
+            "card_widget": card,
+            "wheel_handler": _on_wheel,
+        }
         body.bind("<Configure>", lambda e, k=key: self._on_card_resize(k, e))
+        self._bind_wheel_recursive(card, _on_wheel)
 
-        self._cards[key] = {"frame": body, "items": []}
+    def _bind_wheel_recursive(self, widget, handler):
+        try:
+            widget.bind("<MouseWheel>", handler, add="+")
+        except Exception:
+            pass
+        for child in widget.winfo_children():
+            self._bind_wheel_recursive(child, handler)
+
+    def _rebind_card_wheel(self, key):
+        card = self._cards.get(key)
+        if not card:
+            return
+        self._bind_wheel_recursive(card["card_widget"], card["wheel_handler"])
+
+    def update_cost(self, breakdown):
+        try:
+            total = breakdown.total_usd
+            mins = breakdown.streaming_audio_seconds / 60.0
+            if total < 0.01:
+                txt = f"💲 ${total:.4f}"
+            else:
+                txt = f"💲 ${total:.3f}"
+            if mins >= 0.1:
+                txt += f"  ·  {mins:.1f} min"
+            self.cost_label.configure(text=txt)
+        except Exception:
+            pass
 
     def set_status(self, status: str):
         if status == "analizando":
@@ -475,13 +524,13 @@ class CopilotPanel(ctk.CTkFrame):
             text=f"{summary}  ({analyses} análisis)"
         )
 
-        self._render_text(self._cards["tema"], [state.tema_actual or "(sin tema definido aún)"])
+        self._render_text("tema", [state.tema_actual or "(sin tema definido aún)"])
 
         preguntas = [
             f"{'✓ ' if q.answered else '• '}{q.text}"
             for q in state.preguntas_planteadas
         ]
-        self._render_text(self._cards["preguntas"], preguntas[-12:] if preguntas else ["(ninguna por ahora)"])
+        self._render_text("preguntas", preguntas[-12:] if preguntas else ["(ninguna por ahora)"])
 
         dudas = []
         for d in state.dudas[-10:]:
@@ -489,9 +538,9 @@ class CopilotPanel(ctk.CTkFrame):
             if d.quote:
                 line += f"\n   ↳ \"{d.quote}\""
             dudas.append(line)
-        self._render_text(self._cards["dudas"], dudas if dudas else ["(ninguna detectada)"])
+        self._render_text("dudas", dudas if dudas else ["(ninguna detectada)"])
 
-        self._render_chips(self._cards["sugeridas"], state.preguntas_sugeridas)
+        self._render_chips("sugeridas", state.preguntas_sugeridas)
 
         decisiones = []
         for d in state.decisiones:
@@ -500,9 +549,10 @@ class CopilotPanel(ctk.CTkFrame):
             if d.owner:
                 line += f"  [{d.owner}]"
             decisiones.append(line)
-        self._render_text(self._cards["decisiones"], decisiones if decisiones else ["(ninguna)"])
+        self._render_text("decisiones", decisiones if decisiones else ["(ninguna)"])
 
-    def _render_text(self, card, lines):
+    def _render_text(self, key, lines):
+        card = self._cards[key] if isinstance(key, str) else key
         for w in card["frame"].winfo_children():
             w.destroy()
         wrap = card.get("wrap", 210)
@@ -516,8 +566,11 @@ class CopilotPanel(ctk.CTkFrame):
                 justify="left",
                 anchor="w",
             ).pack(fill="x", anchor="w", pady=3)
+        if isinstance(key, str):
+            self._rebind_card_wheel(key)
 
-    def _render_chips(self, card, suggestions):
+    def _render_chips(self, key, suggestions):
+        card = self._cards[key] if isinstance(key, str) else key
         for w in card["frame"].winfo_children():
             w.destroy()
         if not suggestions:
@@ -527,6 +580,8 @@ class CopilotPanel(ctk.CTkFrame):
                 font=("Arial", 12, "italic"),
                 text_color="#888888",
             ).pack(anchor="w")
+            if isinstance(key, str):
+                self._rebind_card_wheel(key)
             return
         wrap = max(80, card.get("wrap", 200) - 16)
         for s in suggestions:
@@ -550,6 +605,8 @@ class CopilotPanel(ctk.CTkFrame):
                     w.configure(cursor="hand2")
                 except Exception:
                     pass
+        if isinstance(key, str):
+            self._rebind_card_wheel(key)
 
     def _copy(self, text):
         if self.on_copy:
@@ -594,8 +651,12 @@ class CopilotPanel(ctk.CTkFrame):
     def reset(self):
         self.summary_label.configure(text="Esperando contexto...")
         for key in self._cards:
-            self._render_text(self._cards[key], ["(sin datos)"])
+            self._render_text(key, ["(sin datos)"])
         self.set_status("inactivo")
+        try:
+            self.cost_label.configure(text="💲 $0.0000")
+        except Exception:
+            pass
 
 
 class LogConsole(ctk.CTkFrame):

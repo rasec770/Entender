@@ -2,6 +2,7 @@ from .state import MeetingState, Question, Doubt, Decision
 from .analyzer import CopilotAnalyzer
 from .streaming_transcriber import StreamingTranscriber
 from .coordinator import CopilotCoordinator
+from .cost_tracker import CostTracker, CostBreakdown
 from . import logbus
 
 __all__ = [
@@ -12,5 +13,7 @@ __all__ = [
     "CopilotAnalyzer",
     "StreamingTranscriber",
     "CopilotCoordinator",
+    "CostTracker",
+    "CostBreakdown",
     "logbus",
 ]
