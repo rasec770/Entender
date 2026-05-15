@@ -366,11 +366,19 @@ class SessionList(ctk.CTkScrollableFrame):
 
 
 class CopilotPanel(ctk.CTkFrame):
-    """Panel lateral que muestra el estado vivo del Copiloto.
+    """Panel central del Copiloto: header + 5 tarjetas en grid horizontal.
 
-    Cinco tarjetas: Tema actual, Preguntas planteadas, Dudas, Preguntas
-    sugeridas (clicables -> portapapeles), Decisiones / Action items.
+    Cada tarjeta tiene su propio scroll interno para que las listas largas
+    no rompan el layout.
     """
+
+    CARDS = [
+        ("tema", "🎯 Tema actual", "#1f3a52"),
+        ("preguntas", "❓ Preguntas planteadas", "#3a2a52"),
+        ("dudas", "🤔 Dudas detectadas", "#52401f"),
+        ("sugeridas", "💡 Te sugiero preguntar", "#1f5238"),
+        ("decisiones", "✅ Decisiones / Action items", "#522a2a"),
+    ]
 
     def __init__(self, master, on_copy=None, **kwargs):
         super().__init__(master, fg_color="#161616", corner_radius=10, **kwargs)
@@ -380,90 +388,69 @@ class CopilotPanel(ctk.CTkFrame):
         self.create_widgets()
 
     def create_widgets(self):
+        # Header: titulo + estado
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=12, pady=(10, 4))
+        header.pack(fill="x", padx=14, pady=(10, 4))
 
         ctk.CTkLabel(
             header,
             text="🤖 Copiloto",
-            font=("Arial", 16, "bold"),
+            font=("Arial", 18, "bold"),
             text_color="#e0e0e0",
         ).pack(side="left")
 
         self.status_label = ctk.CTkLabel(
             header,
             text="● Inactivo",
-            font=("Arial", 11, "bold"),
+            font=("Arial", 12, "bold"),
             text_color="#666666",
         )
         self.status_label.pack(side="right")
 
+        # Resumen corto debajo del header
         self.summary_label = ctk.CTkLabel(
             self,
             text="Activa el copiloto desde la barra lateral para empezar.",
-            font=("Arial", 11, "italic"),
-            text_color="#888888",
-            wraplength=320,
+            font=("Arial", 13, "italic"),
+            text_color="#b8b8b8",
+            wraplength=1300,
             justify="left",
+            anchor="w",
         )
-        self.summary_label.pack(fill="x", padx=12, pady=(0, 6))
+        self.summary_label.pack(fill="x", padx=14, pady=(0, 10))
+        self.bind("<Configure>", self._on_panel_resize)
+        self._last_panel_w = 0
 
-        self.scroll = ctk.CTkScrollableFrame(self, fg_color="transparent")
-        self.scroll.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        # Grid horizontal: 5 columnas, expandibles
+        grid = ctk.CTkFrame(self, fg_color="transparent")
+        grid.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        for i in range(len(self.CARDS)):
+            grid.grid_columnconfigure(i, weight=1, uniform="cards")
+        grid.grid_rowconfigure(0, weight=1)
 
-        self._build_card("tema", "🎯 Tema actual", "#1f3a52")
-        self._build_card("preguntas", "❓ Preguntas planteadas", "#3a2a52")
-        self._build_card("dudas", "🤔 Dudas detectadas", "#52401f")
-        self._build_card("sugeridas", "💡 Te sugiero preguntar", "#1f5238")
-        self._build_card("decisiones", "✅ Decisiones / Action items", "#522a2a")
+        for col, (key, title, accent) in enumerate(self.CARDS):
+            self._build_card(grid, col, key, title, accent)
 
-        # Consola de logs (siempre visible, abajo)
-        log_header = ctk.CTkFrame(self, fg_color="transparent")
-        log_header.pack(fill="x", padx=12, pady=(4, 2))
-        ctk.CTkLabel(
-            log_header,
-            text="📜 Logs",
-            font=("Arial", 11, "bold"),
-            text_color="#999999",
-        ).pack(side="left")
+    def _build_card(self, parent, col, key, title, accent):
+        card = ctk.CTkFrame(parent, fg_color="#1e1e1e", corner_radius=8)
+        card.grid(row=0, column=col, padx=4, sticky="nsew")
 
-        self.log_box = ctk.CTkTextbox(
-            self,
-            height=120,
-            fg_color="#0d0d0d",
-            text_color="#a0e0a0",
-            font=("Consolas", 10),
-            wrap="word",
-        )
-        self.log_box.pack(fill="x", padx=12, pady=(0, 10))
-        self.log_box.configure(state="disabled")
-
-    def append_log(self, line: str):
-        try:
-            self.log_box.configure(state="normal")
-            self.log_box.insert("end", line + "\n")
-            self.log_box.see("end")
-            self.log_box.configure(state="disabled")
-        except Exception:
-            pass
-
-    def _build_card(self, key, title, accent):
-        card = ctk.CTkFrame(self.scroll, fg_color="#1e1e1e", corner_radius=8)
-        card.pack(fill="x", pady=4, padx=2)
-
-        title_bar = ctk.CTkFrame(card, fg_color=accent, corner_radius=6, height=26)
+        title_bar = ctk.CTkFrame(card, fg_color=accent, corner_radius=6, height=34)
         title_bar.pack(fill="x", padx=2, pady=(2, 0))
         title_bar.pack_propagate(False)
 
         ctk.CTkLabel(
             title_bar,
             text=title,
-            font=("Arial", 11, "bold"),
-            text_color="#e8e8e8",
+            font=("Arial", 13, "bold"),
+            text_color="#ffffff",
         ).pack(side="left", padx=10)
 
-        body = ctk.CTkFrame(card, fg_color="transparent")
-        body.pack(fill="x", padx=8, pady=(4, 8))
+        body = ctk.CTkScrollableFrame(card, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=4, pady=(4, 6))
+
+        self._cards[key] = {"frame": body, "items": [], "last_w": 0, "wrap": 210}
+        body.bind("<Configure>", lambda e, k=key: self._on_card_resize(k, e))
 
         self._cards[key] = {"frame": body, "items": []}
 
@@ -518,16 +505,17 @@ class CopilotPanel(ctk.CTkFrame):
     def _render_text(self, card, lines):
         for w in card["frame"].winfo_children():
             w.destroy()
+        wrap = card.get("wrap", 210)
         for line in lines:
             ctk.CTkLabel(
                 card["frame"],
                 text=line,
-                font=("Arial", 11),
-                text_color="#cccccc",
-                wraplength=300,
+                font=("Arial", 12),
+                text_color="#d0d0d0",
+                wraplength=wrap,
                 justify="left",
                 anchor="w",
-            ).pack(fill="x", anchor="w", pady=1)
+            ).pack(fill="x", anchor="w", pady=3)
 
     def _render_chips(self, card, suggestions):
         for w in card["frame"].winfo_children():
@@ -536,29 +524,138 @@ class CopilotPanel(ctk.CTkFrame):
             ctk.CTkLabel(
                 card["frame"],
                 text="(esperando sugerencias)",
-                font=("Arial", 11, "italic"),
+                font=("Arial", 12, "italic"),
                 text_color="#888888",
             ).pack(anchor="w")
             return
+        wrap = max(80, card.get("wrap", 200) - 16)
         for s in suggestions:
-            btn = ctk.CTkButton(
-                card["frame"],
+            chip = ctk.CTkFrame(card["frame"], fg_color="#264a36", corner_radius=6)
+            chip.pack(fill="x", pady=3)
+            lbl = ctk.CTkLabel(
+                chip,
                 text=s,
-                font=("Arial", 11),
-                fg_color="#264a36",
-                hover_color="#2f6048",
+                font=("Arial", 12),
+                text_color="#e8e8e8",
+                wraplength=wrap,
+                justify="left",
                 anchor="w",
-                height=30,
-                command=lambda text=s: self._copy(text),
             )
-            btn.pack(fill="x", pady=2)
+            lbl.pack(fill="x", padx=8, pady=6)
+            for w in (chip, lbl):
+                w.bind("<Button-1>", lambda e, text=s: self._copy(text))
+                w.bind("<Enter>", lambda e, c=chip: c.configure(fg_color="#2f6048"))
+                w.bind("<Leave>", lambda e, c=chip: c.configure(fg_color="#264a36"))
+                try:
+                    w.configure(cursor="hand2")
+                except Exception:
+                    pass
 
     def _copy(self, text):
         if self.on_copy:
             self.on_copy(text)
+
+    def _on_panel_resize(self, event):
+        w = max(200, event.width - 40)
+        if abs(w - self._last_panel_w) < 10:
+            return
+        self._last_panel_w = w
+        try:
+            self.summary_label.configure(wraplength=w)
+        except Exception:
+            pass
+
+    def _on_card_resize(self, key, event):
+        card = self._cards.get(key)
+        if not card:
+            return
+        # Restar padding interno + scrollbar (~25 px)
+        new_wrap = max(80, event.width - 30)
+        if abs(new_wrap - card.get("last_w", 0)) < 8:
+            return
+        card["last_w"] = new_wrap
+        card["wrap"] = new_wrap
+        chip_wrap = max(80, new_wrap - 16)
+        for child in card["frame"].winfo_children():
+            if isinstance(child, ctk.CTkLabel):
+                try:
+                    child.configure(wraplength=new_wrap)
+                except Exception:
+                    pass
+            elif isinstance(child, ctk.CTkFrame):
+                # chip de sugerencias: actualizar el Label interno
+                for sub in child.winfo_children():
+                    if isinstance(sub, ctk.CTkLabel):
+                        try:
+                            sub.configure(wraplength=chip_wrap)
+                        except Exception:
+                            pass
 
     def reset(self):
         self.summary_label.configure(text="Esperando contexto...")
         for key in self._cards:
             self._render_text(self._cards[key], ["(sin datos)"])
         self.set_status("inactivo")
+
+
+class LogConsole(ctk.CTkFrame):
+    """Consola de logs colapsable. Cuando esta colapsada solo se ve el header."""
+
+    def __init__(self, master, collapsed_height: int = 28, expanded_height: int = 140, **kwargs):
+        super().__init__(master, fg_color="#161616", corner_radius=8, **kwargs)
+        self.collapsed_height = collapsed_height
+        self.expanded_height = expanded_height
+        self.expanded = False
+        self.create_widgets()
+        self.set_expanded(False)
+
+    def create_widgets(self):
+        header = ctk.CTkFrame(self, fg_color="transparent", height=self.collapsed_height)
+        header.pack(fill="x", padx=8, pady=(2, 0))
+        header.pack_propagate(False)
+
+        self.toggle_btn = ctk.CTkButton(
+            header,
+            text="▸ 📜 Logs",
+            font=("Arial", 11, "bold"),
+            fg_color="transparent",
+            hover_color="#222222",
+            text_color="#999999",
+            anchor="w",
+            height=24,
+            command=self.toggle,
+        )
+        self.toggle_btn.pack(side="left", fill="x", expand=True)
+
+        self.log_box = ctk.CTkTextbox(
+            self,
+            fg_color="#0d0d0d",
+            text_color="#a0e0a0",
+            font=("Consolas", 10),
+            wrap="word",
+        )
+        self.log_box.configure(state="disabled")
+        # Se packea/unpackea segun expanded
+
+    def toggle(self):
+        self.set_expanded(not self.expanded)
+
+    def set_expanded(self, expanded: bool):
+        self.expanded = expanded
+        if expanded:
+            self.toggle_btn.configure(text="▾ 📜 Logs")
+            self.log_box.pack(fill="both", expand=True, padx=8, pady=(2, 8))
+            self.configure(height=self.expanded_height)
+        else:
+            self.toggle_btn.configure(text="▸ 📜 Logs")
+            self.log_box.pack_forget()
+            self.configure(height=self.collapsed_height)
+
+    def append(self, line: str):
+        try:
+            self.log_box.configure(state="normal")
+            self.log_box.insert("end", line + "\n")
+            self.log_box.see("end")
+            self.log_box.configure(state="disabled")
+        except Exception:
+            pass

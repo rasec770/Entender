@@ -10,7 +10,7 @@ import customtkinter as ctk #type: ignore
 import pyaudiowpatch as pyaudio #type: ignore
 from PIL import ImageGrab, Image, ImageTk
 
-from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList, WaveformVisualizer, CopilotPanel
+from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList, WaveformVisualizer, CopilotPanel, LogConsole
 from ..audio.devices import list_audio_devices
 from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone, test_dual_channels
 from ..audio.processor import combine_frames
@@ -56,8 +56,8 @@ class EntenderGUI(ctk.CTk):
     
     def setup_window(self):
         self.title("ENTENDER - Sistema de Grabación")
-        self.geometry("1100x800")
-        self.minsize(900, 700)
+        self.geometry("1500x850")
+        self.minsize(1200, 750)
     
     def setup_theme(self):
         ctk.set_appearance_mode("dark")
@@ -217,143 +217,85 @@ class EntenderGUI(ctk.CTk):
         self.create_tests_tab()
     
     def create_recording_tab(self):
-        # Two-column wrapper: left = controls/waveform, right = copilot panel
-        wrapper = ctk.CTkFrame(self.tab_recording, fg_color="transparent")
-        wrapper.pack(expand=True, fill="both", padx=20, pady=20)
+        # Nuevo layout: header compacto (timer + sesion + onda) | copiloto central | logs colapsable abajo
+        self.recording_content = ctk.CTkFrame(self.tab_recording, fg_color="transparent")
+        self.recording_content.pack(expand=True, fill="both", padx=12, pady=10)
 
-        self.recording_content = ctk.CTkFrame(wrapper, fg_color="transparent")
-        self.recording_content.pack(side="left", expand=True, fill="both", padx=(0, 10))
+        # --- Header compacto (~95px de alto) ---
+        header = ctk.CTkFrame(self.recording_content, fg_color="#1a1a1a", corner_radius=10, height=95)
+        header.pack(fill="x", pady=(0, 8))
+        header.pack_propagate(False)
 
-        self.copilot_panel = CopilotPanel(wrapper, on_copy=self._copy_to_clipboard, width=360)
-        self.copilot_panel.pack(side="right", fill="y", padx=(10, 0))
-        self.copilot_panel.pack_propagate(False)
-        self.copilot_panel.configure(width=360)
+        info_col = ctk.CTkFrame(header, fg_color="transparent", width=260)
+        info_col.pack(side="left", fill="y", padx=(14, 10))
+        info_col.pack_propagate(False)
 
-        # Volcar logs ya emitidos + suscribirse a futuros
-        for line in logbus.snapshot():
-            self.copilot_panel.append_log(line)
-        logbus.subscribe(lambda line: self.after(0, self.copilot_panel.append_log, line))
-
-        # 1. Timer Display (Huge)
-        self.timer_frame = ctk.CTkFrame(self.recording_content, fg_color="#222222", corner_radius=20)
-        self.timer_frame.pack(fill="x", pady=(20, 30))
-        
         self.time_label = ctk.CTkLabel(
-            self.timer_frame,
+            info_col,
             text="00:00:00",
-            font=("Consolas", 80, "bold"),
-            text_color="#00aa00"
+            font=("Consolas", 30, "bold"),
+            text_color="#00aa00",
+            anchor="w",
         )
-        self.time_label.pack(pady=(30, 10))
-        
+        self.time_label.pack(anchor="w", pady=(10, 0))
+
         self.session_info_label = ctk.CTkLabel(
-            self.timer_frame,
+            info_col,
             text="Listo para grabar",
-            font=("Arial", 16),
-            text_color="#888888"
+            font=("Arial", 11),
+            text_color="#888888",
+            anchor="w",
         )
-        self.session_info_label.pack(pady=(0, 30))
+        self.session_info_label.pack(anchor="w")
 
-        # 1.5. Live waveform (system + mic in single canvas)
-        wave_section = ctk.CTkFrame(self.recording_content, fg_color="transparent")
-        wave_section.pack(fill="x", pady=(0, 20))
-
-        wave_header = ctk.CTkFrame(wave_section, fg_color="transparent")
-        wave_header.pack(fill="x", pady=(0, 5))
-
+        # Contador de capturas (compacto)
+        cap_row = ctk.CTkFrame(info_col, fg_color="transparent")
+        cap_row.pack(anchor="w", pady=(2, 0))
         ctk.CTkLabel(
-            wave_header,
-            text="ATAJOS DE PREVIEW",
+            cap_row, text="📸", font=("Arial", 11), text_color="#aaaaaa"
+        ).pack(side="left")
+        self.screenshot_label = ctk.CTkLabel(
+            cap_row, text="0", font=("Arial", 11, "bold"), text_color="#ffffff"
+        )
+        self.screenshot_label.pack(side="left", padx=4)
+
+        # Onda en vivo + botón preview a la derecha del header
+        wave_col = ctk.CTkFrame(header, fg_color="transparent")
+        wave_col.pack(side="left", fill="both", expand=True, padx=(0, 10), pady=8)
+
+        wave_top = ctk.CTkFrame(wave_col, fg_color="transparent")
+        wave_top.pack(fill="x")
+        ctk.CTkLabel(
+            wave_top,
+            text="🌊 Onda en vivo",
             font=("Arial", 10, "bold"),
             text_color="#666666",
-            anchor="w"
         ).pack(side="left")
-
         self.preview_btn = ctk.CTkButton(
-            wave_header,
+            wave_top,
             text="▶ Preview",
-            width=100,
-            height=26,
+            width=90,
+            height=22,
             fg_color="#2c5282",
             hover_color="#3182ce",
-            font=("Arial", 11),
-            command=self.toggle_preview
+            font=("Arial", 10),
+            command=self.toggle_preview,
         )
         self.preview_btn.pack(side="right")
 
-        self.waveform = WaveformVisualizer(wave_section, height=160)
-        self.waveform.pack(fill="x")
+        self.waveform = WaveformVisualizer(wave_col, height=55)
+        self.waveform.pack(fill="x", pady=(2, 0))
 
-        # 2. Stats / Dashboard
-        stats_frame = ctk.CTkFrame(self.recording_content, fg_color="transparent")
-        stats_frame.pack(fill="x", pady=10)
-        
-        # Screenshot Counter
-        self.stats_box = ctk.CTkFrame(stats_frame, fg_color="#333333", corner_radius=10)
-        self.stats_box.pack(side="left", fill="both", expand=True, padx=(0, 10))
-        
-        ctk.CTkLabel(
-            self.stats_box, 
-            text="📸 CAPTURAS", 
-            font=("Arial", 10, "bold"), 
-            text_color="#aaaaaa"
-        ).pack(pady=(10, 5))
-        
-        self.screenshot_label = ctk.CTkLabel(
-            self.stats_box,
-            text="0",
-            font=("Arial", 30, "bold"),
-            text_color="#ffffff"
-        )
-        self.screenshot_label.pack(pady=(0, 15))
+        # --- Copiloto: panel central, ocupa casi toda la altura restante ---
+        self.copilot_panel = CopilotPanel(self.recording_content, on_copy=self._copy_to_clipboard)
+        self.copilot_panel.pack(fill="both", expand=True, pady=(0, 6))
 
-        # Status / Mode
-        self.mode_box = ctk.CTkFrame(stats_frame, fg_color="#333333", corner_radius=10)
-        self.mode_box.pack(side="right", fill="both", expand=True, padx=(10, 0))
-        
-        ctk.CTkLabel(
-            self.mode_box, 
-            text="MODO AUDIO", 
-            font=("Arial", 10, "bold"), 
-            text_color="#aaaaaa"
-        ).pack(pady=(10, 5))
-        
-        ctk.CTkLabel(
-            self.mode_box,
-            text="DUAL (Sys+Mic)",
-            font=("Arial", 18, "bold"),
-            text_color="#00aaee"
-        ).pack(pady=(5, 15))
-
-        # 3. Quick Actions / Shortcuts
-        actions_label = ctk.CTkLabel(
-            self.recording_content, 
-            text="ATAJOS RÁPIDOS", 
-            font=("Arial", 12, "bold"), 
-            text_color="#666666",
-            anchor="w"
-        )
-        actions_label.pack(fill="x", pady=(30, 10))
-        
-        actions_frame = ctk.CTkFrame(self.recording_content, fg_color="transparent")
-        actions_frame.pack(fill="x")
-
-        def create_action_card(parent, key, label, command, color="#444444"):
-            card = ctk.CTkButton(
-                parent,
-                text=f"{key}\n{label}",
-                font=("Arial", 12),
-                fg_color=color,
-                hover_color="#555555",
-                height=60,
-                command=command
-            )
-            card.pack(side="left", fill="x", expand=True, padx=5)
-
-        create_action_card(actions_frame, "P", "Capturar", self.take_screenshot)
-        create_action_card(actions_frame, "Ctrl+E", "Extraer", 
-                          lambda: self.extract_snapshot() if self.recording else None)
-        create_action_card(actions_frame, "Ctrl+Q", "Detener", self.stop_recording, color="#aa3333")
+        # --- Logs colapsable abajo ---
+        self.log_console = LogConsole(self.recording_content)
+        self.log_console.pack(fill="x")
+        for line in logbus.snapshot():
+            self.log_console.append(line)
+        logbus.subscribe(lambda line: self.after(0, self.log_console.append, line))
     
     def create_companion_tab(self):
         wrapper = ctk.CTkFrame(self.tab_companion, fg_color="transparent")
