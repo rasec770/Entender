@@ -11,6 +11,8 @@ hiddenimports += collect_submodules("werkzeug")
 hiddenimports += collect_submodules("jinja2")
 hiddenimports += collect_submodules("qrcode")
 hiddenimports += collect_submodules("customtkinter")
+hiddenimports += collect_submodules("anthropic")
+hiddenimports += collect_submodules("src.copilot")
 hiddenimports += [
     "pyaudiowpatch",
     "PIL._tkinter_finder",
@@ -20,6 +22,8 @@ hiddenimports += [
     "httpx",
     "certifi",
     "keyboard",
+    "websocket",
+    "audioop",
 ]
 
 
