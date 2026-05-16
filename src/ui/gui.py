@@ -71,86 +71,101 @@ class EntenderGUI(ctk.CTk):
         self.create_main_content()
     
     def create_sidebar(self):
-        self.sidebar = ctk.CTkFrame(self, width=260, fg_color="#161616", corner_radius=0)
+        self.sidebar = ctk.CTkFrame(self, width=260, fg_color="#111315", corner_radius=0)
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
-        # --- Branding compacto ---
         title_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        title_frame.pack(pady=(20, 4), padx=18, fill="x")
+        title_frame.pack(pady=(22, 10), padx=18, fill="x")
+
+        brand_row = ctk.CTkFrame(title_frame, fg_color="transparent")
+        brand_row.pack(fill="x")
 
         ctk.CTkLabel(
-            title_frame,
-            text="🎙️ ENTENDER",
+            brand_row,
+            text="ENTENDER",
             font=("Roboto", 22, "bold"),
-            text_color="#ffffff",
-        ).pack(anchor="w")
+            text_color="#f7f7f7",
+        ).pack(side="left", anchor="w")
         ctk.CTkLabel(
             title_frame,
             text="Sistema de Grabación",
             font=("Arial", 10),
-            text_color="#666666",
-        ).pack(anchor="w", pady=(0, 4))
+            text_color="#7a828a",
+        ).pack(anchor="w", pady=(2, 0))
 
-        # --- Status compacto (sin verde fluorescente) ---
         self.status_indicator = StatusIndicator(self.sidebar)
-        self.status_indicator.pack(pady=(4, 12), fill="x", padx=18)
+        self.status_indicator.pack(pady=(0, 18), fill="x", padx=18)
 
-        # --- Sección Audio ---
         self._sidebar_section_label("ENTRADA DE AUDIO")
 
         mic_box = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        mic_box.pack(fill="x", padx=18, pady=(0, 6))
+        mic_box.pack(fill="x", padx=18, pady=(0, 8))
         self.mic_selector = DeviceSelector(
             mic_box, device_type="input", on_change=self.on_device_change
         )
         self.mic_selector.pack(fill="x")
 
-        # Monitor de audio compacto
-        self.audio_visualizer = AudioVisualizer(self.sidebar, width=220, height=42)
-        self.audio_visualizer.pack(padx=18, pady=(2, 14), fill="x")
+        self.audio_visualizer = AudioVisualizer(self.sidebar, width=224, height=50)
+        self.audio_visualizer.pack(padx=18, pady=(0, 18), fill="x")
 
-        # --- Controles de grabación ---
         self._sidebar_section_label("GRABACIÓN")
 
         controls = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        controls.pack(fill="x", padx=18, pady=(0, 6))
+        controls.pack(fill="x", padx=18, pady=(0, 8))
 
         self.start_btn = ctk.CTkButton(
             controls,
-            text="▶ INICIAR",
+            text="▶ Iniciar grabación",
             font=("Arial", 13, "bold"),
-            fg_color="#16a34a",
-            hover_color="#22c55e",
-            height=42,
+            fg_color="#1fa858",
+            hover_color="#27b967",
+            text_color="#f8fafc",
+            height=40,
+            corner_radius=7,
             command=self.start_recording,
         )
-        self.start_btn.pack(pady=(0, 6), fill="x")
+        self.start_btn.pack(pady=(0, 8), fill="x")
+
+        secondary_controls = ctk.CTkFrame(controls, fg_color="transparent")
+        secondary_controls.pack(fill="x")
+        secondary_controls.grid_columnconfigure(0, weight=1, uniform="recording_controls")
+        secondary_controls.grid_columnconfigure(1, weight=1, uniform="recording_controls")
 
         self.stop_btn = ctk.CTkButton(
-            controls,
-            text="⏹ DETENER",
-            font=("Arial", 13, "bold"),
-            fg_color="#b91c1c",
-            hover_color="#dc2626",
-            height=42,
+            secondary_controls,
+            text="■ Detener",
+            font=("Arial", 11, "bold"),
+            fg_color="#1a1d20",
+            hover_color="#2a1f20",
+            border_width=1,
+            border_color="#30363d",
+            text_color="#9aa4ad",
+            text_color_disabled="#5f6670",
+            height=32,
+            corner_radius=7,
             command=self.stop_recording,
             state="disabled",
         )
-        self.stop_btn.pack(pady=(0, 6), fill="x")
+        self.stop_btn.grid(row=0, column=0, sticky="ew", padx=(0, 6))
 
         self.screenshot_btn = ctk.CTkButton(
-            controls,
-            text="📸 Captura (P)",
-            fg_color="#3a3a3a",
-            hover_color="#555555",
+            secondary_controls,
+            text="Captura (P)",
+            font=("Arial", 11),
+            fg_color="#1a1d20",
+            hover_color="#252b31",
+            border_width=1,
+            border_color="#30363d",
+            text_color="#9aa4ad",
+            text_color_disabled="#5f6670",
             height=32,
+            corner_radius=7,
             command=self.take_screenshot,
             state="disabled",
         )
-        self.screenshot_btn.pack(fill="x")
+        self.screenshot_btn.grid(row=0, column=1, sticky="ew")
 
-        # --- Modos del Copiloto / Compañero ---
         self._sidebar_section_label("MODOS")
 
         modes = ctk.CTkFrame(self.sidebar, fg_color="transparent")
@@ -158,37 +173,57 @@ class EntenderGUI(ctk.CTk):
 
         self.copilot_btn = ctk.CTkButton(
             modes,
-            text="🤖 Activar Copiloto",
-            fg_color="#0f766e",
-            hover_color="#14b8a6",
-            height=34,
+            text="○ Copiloto",
+            font=("Arial", 12, "bold"),
+            fg_color="#181b1e",
+            hover_color="#20262b",
+            border_width=1,
+            border_color="#2b3137",
+            text_color="#d7dde4",
+            height=36,
+            corner_radius=7,
+            anchor="w",
             command=self.toggle_copilot,
         )
         self.copilot_btn.pack(fill="x", pady=(0, 6))
 
         self.companion_btn = ctk.CTkButton(
             modes,
-            text="📱 Modo Compañero",
-            fg_color="#5b21b6",
-            hover_color="#7c3aed",
-            height=34,
+            text="○ Modo compañero",
+            font=("Arial", 12, "bold"),
+            fg_color="#181b1e",
+            hover_color="#20262b",
+            border_width=1,
+            border_color="#2b3137",
+            text_color="#d7dde4",
+            height=36,
+            corner_radius=7,
+            anchor="w",
             command=self.toggle_companion_mode,
         )
         self.companion_btn.pack(fill="x")
 
-        # --- Footer: utilidades secundarias ---
         footer = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        footer.pack(side="bottom", fill="x", padx=18, pady=14)
+        footer.pack(side="bottom", fill="x", padx=18, pady=16)
+
+        ctk.CTkLabel(
+            footer,
+            text="HERRAMIENTAS",
+            font=("Arial", 10, "bold"),
+            text_color="#5f6872",
+            anchor="w",
+        ).pack(fill="x", pady=(0, 6))
 
         self.refresh_btn = ctk.CTkButton(
             footer,
-            text="Actualizar Disp.",
+            text="Actualizar dispositivos",
             fg_color="transparent",
             border_width=1,
-            border_color="#333333",
-            text_color="#888888",
-            hover_color="#222222",
-            height=28,
+            border_color="#2b3137",
+            text_color="#8b949e",
+            hover_color="#1b1f23",
+            height=30,
+            corner_radius=7,
             font=("Arial", 10),
             command=self.refresh_devices,
         )
@@ -199,23 +234,113 @@ class EntenderGUI(ctk.CTk):
             text="Re-analizar Sesión",
             fg_color="transparent",
             border_width=1,
-            border_color="#333333",
-            text_color="#888888",
-            hover_color="#222222",
-            height=28,
+            border_color="#2b3137",
+            text_color="#8b949e",
+            hover_color="#1b1f23",
+            height=30,
+            corner_radius=7,
             font=("Arial", 10),
             command=self.analyze_session,
         )
         self.analyze_btn.pack(fill="x")
+
+        self._set_recording_controls("idle")
+        self._refresh_mode_buttons()
 
     def _sidebar_section_label(self, text: str):
         ctk.CTkLabel(
             self.sidebar,
             text=text,
             font=("Arial", 10, "bold"),
-            text_color="#555555",
+            text_color="#5f6872",
             anchor="w",
-        ).pack(fill="x", padx=18, pady=(8, 4))
+        ).pack(fill="x", padx=18, pady=(0, 7))
+
+    def _set_recording_controls(self, state: str):
+        if state == "recording":
+            self.start_btn.configure(
+                text="Grabando...",
+                state="disabled",
+                fg_color="#1c2a23",
+                text_color_disabled="#8fd4ad",
+            )
+            self.stop_btn.configure(
+                state="normal",
+                fg_color="#221b1d",
+                hover_color="#352124",
+                border_color="#6b3036",
+                text_color="#fca5a5",
+            )
+            self.screenshot_btn.configure(
+                state="normal",
+                fg_color="#1a1d20",
+                hover_color="#24303a",
+                border_color="#3a4652",
+                text_color="#d7dde4",
+            )
+        elif state == "processing":
+            self.start_btn.configure(
+                text="Procesando...",
+                state="disabled",
+                fg_color="#272216",
+                text_color_disabled="#f3c96b",
+            )
+            self.stop_btn.configure(state="disabled", fg_color="#1a1d20", border_color="#30363d")
+            self.screenshot_btn.configure(state="disabled", fg_color="#1a1d20", border_color="#30363d")
+        else:
+            self.start_btn.configure(
+                text="▶ Iniciar grabación",
+                state="normal",
+                fg_color="#1fa858",
+                hover_color="#27b967",
+                text_color="#f8fafc",
+            )
+            self.stop_btn.configure(
+                state="disabled",
+                fg_color="#1a1d20",
+                border_color="#30363d",
+                text_color="#9aa4ad",
+            )
+            self.screenshot_btn.configure(
+                state="disabled",
+                fg_color="#1a1d20",
+                border_color="#30363d",
+                text_color="#9aa4ad",
+            )
+
+    def _refresh_mode_buttons(self):
+        self._configure_mode_button(
+            self.copilot_btn,
+            active=self.copilot_enabled,
+            active_text="● Copiloto activo",
+            inactive_text="○ Copiloto",
+            accent="#2dd4bf",
+        )
+        self._configure_mode_button(
+            self.companion_btn,
+            active=self.companion_server is not None,
+            active_text="● Compañero activo",
+            inactive_text="○ Modo compañero",
+            accent="#a78bfa",
+        )
+
+    def _configure_mode_button(self, button, active: bool, active_text: str, inactive_text: str, accent: str):
+        if active:
+            button.configure(
+                text=active_text,
+                fg_color="#17211f",
+                hover_color="#1c2b28",
+                border_color=accent,
+                text_color="#eefcf8",
+            )
+        else:
+            button.configure(
+                text=inactive_text,
+                fg_color="#181b1e",
+                hover_color="#20262b",
+                border_color="#2b3137",
+                text_color="#d7dde4",
+            )
     
     def create_main_content(self):
         self.main_content = ctk.CTkFrame(self)
@@ -599,9 +724,7 @@ class EntenderGUI(ctk.CTk):
         self.selected_mic = self.mic_selector.get_selected_device()
         
         self.status_indicator.set_status("recording")
-        self.start_btn.configure(state="disabled")
-        self.stop_btn.configure(state="normal")
-        self.screenshot_btn.configure(state="normal")
+        self._set_recording_controls("recording")
         
         self.session_info_label.configure(text=f"Sesión Activa: {os.path.basename(self.folder)}")
         self.screenshot_label.configure(text="0")
@@ -745,9 +868,7 @@ class EntenderGUI(ctk.CTk):
             self.recording_thread.join(timeout=5)
         
         self.status_indicator.set_status("processing")
-        self.start_btn.configure(state="disabled")
-        self.stop_btn.configure(state="disabled")
-        self.screenshot_btn.configure(state="disabled")
+        self._set_recording_controls("processing")
         
         self.save_recording()
     
@@ -851,9 +972,7 @@ class EntenderGUI(ctk.CTk):
         self.load_sessions()
         
     def _enable_buttons(self):
-        self.start_btn.configure(state="normal")
-        # Stop button is already disabled by stop_recording
-        # Screenshot button is already disabled by stop_recording
+        self._set_recording_controls("idle")
     
     def take_screenshot(self):
         if not self.recording:
@@ -1259,7 +1378,7 @@ class EntenderGUI(ctk.CTk):
                 text_color="#22c55e"
             )
             self.companion_url_label.configure(text=self.companion_url)
-            self.companion_btn.configure(text="⏹ Detener Compañero")
+            self._refresh_mode_buttons()
         except Exception as e:
             print(f"Error iniciando Modo Compañero: {e}")
             self.companion_status_label.configure(
@@ -1272,6 +1391,7 @@ class EntenderGUI(ctk.CTk):
                 except Exception:
                     pass
                 self.companion_server = None
+            self._refresh_mode_buttons()
 
     def _stop_companion_mode(self):
         if self.companion_server:
@@ -1285,7 +1405,7 @@ class EntenderGUI(ctk.CTk):
         self.companion_url_label.configure(text="")
         self.companion_count_label.configure(text="📸 Fotos recibidas del móvil: 0")
         self.companion_status_label.configure(text="🔴 Servidor inactivo", text_color="#aa3333")
-        self.companion_btn.configure(text="📱 Modo Compañero")
+        self._refresh_mode_buttons()
 
     def toggle_copilot(self):
         if not self.copilot_enabled:
@@ -1306,7 +1426,7 @@ class EntenderGUI(ctk.CTk):
             )
             return
         self.copilot_enabled = True
-        self.copilot_btn.configure(text="🤖 Copiloto Activo", fg_color="#14b8a6")
+        self._refresh_mode_buttons()
         self.copilot_panel.set_status("listo")
         # Si ya estás grabando, arrancar el pipeline al toque
         if self.recording:
@@ -1329,7 +1449,7 @@ class EntenderGUI(ctk.CTk):
         self.copilot_chat = None
         self.cost_tracker = None
         self.recent_images_for_chat = []
-        self.copilot_btn.configure(text="🤖 Activar Copiloto", fg_color="#0f766e")
+        self._refresh_mode_buttons()
         self.copilot_panel.reset()
 
     def _start_copilot_pipeline(self):
