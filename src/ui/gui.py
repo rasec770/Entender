@@ -41,6 +41,11 @@ class EntenderGUI(ctk.CTk):
         self.companion_known_files: set[str] = set()
         self._companion_qr_image = None
         self._companion_poll_scheduled = False
+        # Folder temporal donde aterrizan fotos del movil cuando el companion
+        # se activa SIN grabacion. Al iniciar grabacion se rescatan de ahi y
+        # se limpia. Si el companion se activa CON grabacion ya en curso,
+        # queda en None (no hay nada pre-sesion que rescatar).
+        self.companion_tmp_folder: str | None = None
         self.preview_active = False
         self.preview_streams = []
         self.preview_thread = None
@@ -741,7 +746,6 @@ class EntenderGUI(ctk.CTk):
         # cached and would otherwise hit 404 on POSTs).
         if self.companion_server and self.companion_session_id:
             self.companion_known_files.clear()
-            prev_folder = self.companion_server.session_folder
             try:
                 self.companion_server.session_folder = self.folder
                 os.makedirs(self.folder, exist_ok=True)
@@ -751,13 +755,18 @@ class EntenderGUI(ctk.CTk):
                 )
                 # Rescatar fotos que el movil haya subido al tmp_folder antes
                 # de empezar a grabar; se importan al folder de la sesion
-                # actual con elapsed_ms=0 (cerca del inicio).
+                # actual con elapsed_ms=0 (cerca del inicio). OJO: usamos
+                # `companion_tmp_folder` (no el `session_folder` previo) para
+                # no migrar accidentalmente fotos que pertenecen a la sesion
+                # anterior cuando el usuario graba dos veces seguidas.
+                tmp = self.companion_tmp_folder
                 if (
-                    prev_folder
-                    and prev_folder != self.folder
-                    and os.path.isdir(prev_folder)
+                    tmp
+                    and tmp != self.folder
+                    and os.path.isdir(tmp)
                 ):
-                    self._import_pending_companion_photos(prev_folder)
+                    self._import_pending_companion_photos(tmp)
+                self.companion_tmp_folder = None
             except Exception as e:
                 print(f"Error actualizando carpeta companion: {e}")
             self._schedule_companion_poll()
@@ -1394,10 +1403,12 @@ class EntenderGUI(ctk.CTk):
             # esperar al proximo start_recording.
             if self.recording and self.folder:
                 target_folder = self.folder
+                self.companion_tmp_folder = None
             else:
                 target_folder = os.path.join(
                     os.getcwd(), "uploads", self.companion_session_id
                 )
+                self.companion_tmp_folder = target_folder
             self.companion_url = self.companion_server.bind_session(
                 self.companion_session_id, target_folder
             )
@@ -1671,15 +1682,21 @@ class EntenderGUI(ctk.CTk):
                         continue
                     self.companion_known_files.add(fname)
 
-                    # Copy into active session folder so it travels with the recording
-                    import shutil
+                    # Bring the photo into the active session folder.
+                    # Si el server ya bindeo en self.folder (caso normal),
+                    # un simple rename evita dejar el original colgado y
+                    # contaminar la proxima sesion.
                     src = os.path.join(folder, fname)
                     dst_name = f"movil_{fname}"
                     dst = os.path.join(self.folder, dst_name)
                     try:
-                        shutil.copy2(src, dst)
+                        if os.path.normpath(folder) == os.path.normpath(self.folder):
+                            os.rename(src, dst)
+                        else:
+                            import shutil
+                            shutil.move(src, dst)
                     except Exception as e:
-                        print(f"Error copiando foto del móvil: {e}")
+                        print(f"Error moviendo foto del móvil: {e}")
                         continue
 
                     if hasattr(self, "RATE") and self.RATE:
@@ -1701,7 +1718,10 @@ class EntenderGUI(ctk.CTk):
                         self.recent_images_for_chat = self.recent_images_for_chat[-5:]
             except Exception as e:
                 print(f"Error sondeando carpeta companion: {e}")
-        self.after(1000, self._poll_companion_uploads)
+        # Re-schedule via helper para no duplicar loops si por algun motivo
+        # `_schedule_companion_poll` se vuelve a llamar.
+        self._companion_poll_scheduled = False
+        self._schedule_companion_poll()
 
     def toggle_preview(self):
         if self.recording:
