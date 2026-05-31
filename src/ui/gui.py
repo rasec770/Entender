@@ -14,7 +14,7 @@ from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionLi
 from ..audio.devices import list_audio_devices
 from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone, test_dual_channels
 from ..audio.processor import combine_frames
-from ..audio.streaming_helper import AudioStreamConverter
+from ..audio.streaming_helper import SingleStreamConverter
 from ..transcription.transcriber import transcribe_audio
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
 from ..companion.server import CompanionServer
@@ -46,10 +46,15 @@ class EntenderGUI(ctk.CTk):
         # Copiloto
         self.copilot_enabled = False
         self.copilot_coordinator: CopilotCoordinator | None = None
-        self.copilot_transcriber: StreamingTranscriber | None = None
+        # Dos pistas paralelas: mic = "Yo", loopback de sistema = "Otros".
+        # Asi cada transcriber recibe una sola voz y el etiquetado es 100%
+        # confiable sin pagar diarizacion server-side.
+        self.copilot_mic_transcriber: StreamingTranscriber | None = None
+        self.copilot_sys_transcriber: StreamingTranscriber | None = None
         self.copilot_analyzer: CopilotAnalyzer | None = None
         self.copilot_chat: CopilotChat | None = None
-        self.audio_converter: AudioStreamConverter | None = None
+        self.mic_converter: SingleStreamConverter | None = None
+        self.sys_converter: SingleStreamConverter | None = None
         self.cost_tracker: CostTracker | None = None
         self.recent_images_for_chat: list[str] = []
         self.create_widgets()
@@ -810,12 +815,11 @@ class EntenderGUI(ctk.CTk):
             self._stream_system_channels = system_channels
             self._stream_mic_channels = mic_channels
 
-            if self.copilot_enabled and self.copilot_transcriber:
-                self.audio_converter = AudioStreamConverter(
-                    source_rate=RATE,
-                    system_channels=system_channels,
-                    mic_channels=mic_channels,
-                )
+            if self.copilot_enabled and (
+                self.copilot_mic_transcriber or self.copilot_sys_transcriber
+            ):
+                self.mic_converter = SingleStreamConverter(RATE, mic_channels)
+                self.sys_converter = SingleStreamConverter(RATE, system_channels)
 
             while self.recording:
                 try:
@@ -825,22 +829,30 @@ class EntenderGUI(ctk.CTk):
                     combined_frame = combine_frames(system_data, mic_data, system_channels, mic_channels)
                     self.frames.append(combined_frame)
 
-                    # Tap para el copiloto: crear converter on-demand si se activa
-                    # en caliente, luego convertir y enviar al streaming transcriber
-                    if self.copilot_transcriber and not self.audio_converter:
-                        self.audio_converter = AudioStreamConverter(
-                            source_rate=RATE,
-                            system_channels=system_channels,
-                            mic_channels=mic_channels,
-                        )
-                        logbus.log("[Copilot] Audio converter creado en caliente")
-                    if self.audio_converter and self.copilot_transcriber:
+                    # Tap para el copiloto: crear converters on-demand si se
+                    # activa en caliente, luego enviar cada pista por su propio
+                    # WS (Yo = mic, Otros = loopback de sistema).
+                    has_any_t = bool(
+                        self.copilot_mic_transcriber or self.copilot_sys_transcriber
+                    )
+                    if has_any_t and not self.mic_converter:
+                        self.mic_converter = SingleStreamConverter(RATE, mic_channels)
+                        self.sys_converter = SingleStreamConverter(RATE, system_channels)
+                        logbus.log("[Copilot] Converters mic+sys creados en caliente")
+                    if self.mic_converter and self.copilot_mic_transcriber:
                         try:
-                            pcm16k = self.audio_converter.convert(system_data, mic_data)
-                            if pcm16k:
-                                self.copilot_transcriber.feed(pcm16k)
+                            mic16k = self.mic_converter.convert(mic_data)
+                            if mic16k:
+                                self.copilot_mic_transcriber.feed(mic16k)
                         except Exception as e:
-                            logbus.log(f"[Copilot] tap fallo: {e}")
+                            logbus.log(f"[Copilot] tap mic fallo: {e}")
+                    if self.sys_converter and self.copilot_sys_transcriber:
+                        try:
+                            sys16k = self.sys_converter.convert(system_data)
+                            if sys16k:
+                                self.copilot_sys_transcriber.feed(sys16k)
+                        except Exception as e:
+                            logbus.log(f"[Copilot] tap sys fallo: {e}")
 
                     # Calcular nivel y alimentar waveforms (sin tocar UI desde este hilo)
                     mic_samples = array.array('h', mic_data)
@@ -900,15 +912,18 @@ class EntenderGUI(ctk.CTk):
                     self.copilot_coordinator.stop(run_final_analysis=True)
                 except Exception as e:
                     print(f"[Copilot] error al detener pipeline: {e}")
-                # transcriber se cierra en _stop_copilot_pipeline
-                try:
-                    if self.copilot_transcriber:
-                        self.copilot_transcriber.stop()
-                except Exception:
-                    pass
+                # transcribers se cierran en _stop_copilot_pipeline
+                for t in (self.copilot_mic_transcriber, self.copilot_sys_transcriber):
+                    if t:
+                        try:
+                            t.stop()
+                        except Exception:
+                            pass
                 self.copilot_coordinator = None
-                self.copilot_transcriber = None
-                self.audio_converter = None
+                self.copilot_mic_transcriber = None
+                self.copilot_sys_transcriber = None
+                self.mic_converter = None
+                self.sys_converter = None
 
             if copilot_state and copilot_state.total_analyses > 0:
                 try:
@@ -1464,11 +1479,23 @@ class EntenderGUI(ctk.CTk):
                 on_status=self._copilot_on_status,
                 on_pending_images=self._copilot_on_pending_images,
             )
-            logbus.log("[Copilot] Creando streaming transcriber...")
-            self.copilot_transcriber = StreamingTranscriber(cost_tracker=self.cost_tracker)
-            self.copilot_coordinator.attach_transcriber(self.copilot_transcriber)
-            logbus.log("[Copilot] Conectando a AssemblyAI streaming...")
-            self.copilot_transcriber.start()
+            logbus.log("[Copilot] Creando 2 streaming transcribers (Yo + Otros)...")
+            # Mic = una sola voz garantizada -> label fijo, sin diarizacion del server.
+            self.copilot_mic_transcriber = StreamingTranscriber(
+                cost_tracker=self.cost_tracker, label="Yo",
+            )
+            # Sistema = puede traer N participantes remotos (Meet/Zoom) -> activamos
+            # diarizacion server-side. Las etiquetas combinadas seran "Otros:A",
+            # "Otros:B", etc.
+            self.copilot_sys_transcriber = StreamingTranscriber(
+                cost_tracker=self.cost_tracker, label="Otros",
+                speaker_labels=True, max_speakers=6,
+            )
+            self.copilot_coordinator.attach_transcriber(self.copilot_mic_transcriber)
+            self.copilot_coordinator.attach_transcriber(self.copilot_sys_transcriber)
+            logbus.log("[Copilot] Conectando a AssemblyAI streaming (x2)...")
+            self.copilot_mic_transcriber.start()
+            self.copilot_sys_transcriber.start()
             self.copilot_coordinator.start()
             self.copilot_panel.set_status("listo")
             logbus.log("[Copilot] Pipeline iniciado OK")
@@ -1489,16 +1516,22 @@ class EntenderGUI(ctk.CTk):
                 self.copilot_coordinator.stop(run_final_analysis=run_final)
             except Exception as e:
                 print(f"[Copilot] stop coordinator: {e}")
-        if self.copilot_transcriber:
-            try:
-                self.copilot_transcriber.stop()
-            except Exception as e:
-                print(f"[Copilot] stop transcriber: {e}")
-        # Coordinator y transcriber se descartan; el analyzer se conserva
+        for tname, t in (
+            ("mic", self.copilot_mic_transcriber),
+            ("sys", self.copilot_sys_transcriber),
+        ):
+            if t:
+                try:
+                    t.stop()
+                except Exception as e:
+                    print(f"[Copilot] stop transcriber {tname}: {e}")
+        # Coordinator y transcribers se descartan; el analyzer se conserva
         # mientras el copiloto siga "habilitado".
         self.copilot_coordinator = None
-        self.copilot_transcriber = None
-        self.audio_converter = None
+        self.copilot_mic_transcriber = None
+        self.copilot_sys_transcriber = None
+        self.mic_converter = None
+        self.sys_converter = None
 
     def _copilot_on_state_update(self, state: MeetingState):
         # Llamado desde el thread del coordinator -> bounce al hilo Tk

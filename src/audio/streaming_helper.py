@@ -1,7 +1,9 @@
-"""Convierte chunks PCM (sistema + mic, multicanal, sample-rate nativo) a
-PCM 16k mono int16, formato que espera AssemblyAI streaming.
+"""Convierte chunks PCM (multicanal, sample-rate nativo) a PCM 16k mono
+int16, formato que espera AssemblyAI streaming.
 
-Mantiene un estado de resample para no romper la fase entre chunks.
+Mantiene un estado de resample por instancia para no romper la fase entre
+chunks. Hoy se usa una instancia por pista (mic / loopback de sistema)
+para alimentar dos transcribers paralelos y diarizar por canal.
 """
 import audioop
 from typing import Optional
@@ -29,33 +31,28 @@ def _avg_channels(data: bytes, channels: int) -> bytes:
     return data
 
 
-class AudioStreamConverter:
-    """Mezcla sistema+mic en mono y resamplea a 16k de forma stateful."""
+class SingleStreamConverter:
+    """Convierte UN solo stream (sys o mic) a 16k mono int16, stateful.
 
-    def __init__(self, source_rate: int, system_channels: int, mic_channels: int,
-                 system_weight: float = 0.5, mic_weight: float = 0.5):
+    Usado cuando levantamos dos `StreamingTranscriber` paralelos (uno por
+    pista) para tener "diarizacion" por canal sin pagar diarizacion en el
+    server. Cada instancia mantiene su propio estado de resample para no
+    chasquear entre chunks.
+    """
+
+    def __init__(self, source_rate: int, channels: int):
         self.source_rate = source_rate
-        self.system_channels = system_channels
-        self.mic_channels = mic_channels
-        self.system_weight = system_weight
-        self.mic_weight = mic_weight
+        self.channels = channels
         self._resample_state: Optional[tuple] = None
 
-    def convert(self, system_data: bytes, mic_data: bytes) -> bytes:
-        """Devuelve PCM 16k mono int16 listo para feed al transcriber."""
-        sys_mono = to_mono_int16(system_data, self.system_channels)
-        mic_mono = to_mono_int16(mic_data, self.mic_channels)
-
-        n = min(len(sys_mono), len(mic_mono))
-        if n == 0:
+    def convert(self, data: bytes) -> bytes:
+        if not data:
             return b""
-        mixed = audioop.add(sys_mono[:n], mic_mono[:n], 2)
-
+        mono = to_mono_int16(data, self.channels)
         if self.source_rate == TARGET_RATE:
-            return mixed
-
+            return mono
         resampled, self._resample_state = audioop.ratecv(
-            mixed, 2, 1, self.source_rate, TARGET_RATE, self._resample_state
+            mono, 2, 1, self.source_rate, TARGET_RATE, self._resample_state
         )
         return resampled
 

@@ -48,25 +48,31 @@ class CopilotCoordinator:
         self._worker: Optional[threading.Thread] = None
         self._analyzing = False
 
-        self._transcriber: Optional[StreamingTranscriber] = None
+        self._transcribers: list[StreamingTranscriber] = []
 
     def attach_transcriber(self, transcriber: StreamingTranscriber):
-        """Conecta los callbacks de un StreamingTranscriber externo."""
-        self._transcriber = transcriber
+        """Conecta los callbacks de un StreamingTranscriber externo.
+
+        Se puede llamar varias veces para agregar pistas paralelas (ej.
+        una para mic y otra para sistema). Todas reportan al mismo estado
+        consolidado, prefijando el texto con `transcriber.label`.
+        """
+        self._transcribers.append(transcriber)
         transcriber.on_partial = self._handle_partial
         transcriber.on_final = self._handle_final
 
-    def _handle_partial(self, text: str):
+    def _handle_partial(self, text: str, speaker: str = "?"):
         if self.on_partial_text:
             self.on_partial_text(text)
 
-    def _handle_final(self, text: str):
+    def _handle_final(self, text: str, speaker: str = "?"):
         clean = text.strip()
         if not clean:
             return
+        labeled = f"[{speaker}] {clean}"
         with self._lock:
-            self._pending_text.append(clean)
-            self.full_transcript.append(clean)
+            self._pending_text.append(labeled)
+            self.full_transcript.append(labeled)
             self._last_finalized_at = time.time()
 
     def add_image(self, path: str):

@@ -46,6 +46,30 @@ mantendras un estado estructurado con:
   - resumen_corto: 1-2 frases que describan donde va la reunion ahora mismo.
     Reescribelo cada vez para que refleje el estado actual.
 
+HABLANTES:
+La transcripcion viene diarizada en dos niveles. Cada linea empieza con
+una etiqueta entre corchetes:
+  - [Yo]       -> el USUARIO (microfono local). Siempre es la misma
+                 persona y se llama "Yo".
+  - [Otros]    -> participante remoto sin diarizar (audio del sistema /
+                 Meet / Zoom, segmento muy corto para identificarlo).
+  - [Otros:A], [Otros:B], [Otros:C] ... -> participantes remotos
+                 diarizados. La letra es estable dentro de la reunion:
+                 [Otros:A] siempre es la misma persona, [Otros:B] otra
+                 distinta, etc. (Hasta ~6 voces.)
+
+Usa estas etiquetas en "asked_by" y "owner" cuando puedas, ej:
+  - "asked_by": "Yo"
+  - "asked_by": "Otros:A"
+  - "owner": "Otros:B"
+
+Si en el bloque queda claro un nombre propio asociado a una etiqueta
+(ej. "[Otros:B] hola, soy Juan"), a partir de ahi preferi el nombre real
+("asked_by": "Juan") en lugar de "Otros:B". Cuando solo veas "Otros"
+suelto (sin letra) significa que el modelo no pudo identificar a quien
+de los remotos pertenece ese turno; usalo igual pero con menos confianza
+de atribucion.
+
 CONTEXTO VISUAL:
 Si recibes una o mas imagenes junto al texto, son capturas de pantalla o
 fotos que los participantes estan VIENDO en este momento (pizarra, codigo,

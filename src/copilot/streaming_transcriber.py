@@ -32,16 +32,27 @@ DEFAULT_PROMPT = (
 
 
 class StreamingTranscriber:
+    """Cliente WS de AssemblyAI v3.
+
+    `label` es una etiqueta fija de la pista ("Yo", "Otros", ...). Cuando
+    abrimos dos transcribers paralelos (uno para mic, otro para loopback
+    del sistema) cada uno trae solo una voz, asi que el label fijo es
+    una "diarizacion" 100% confiable sin pagar nada extra.
+    """
+
     def __init__(
         self,
-        on_partial: Optional[Callable[[str], None]] = None,
-        on_final: Optional[Callable[[str], None]] = None,
+        on_partial: Optional[Callable[[str, str], None]] = None,
+        on_final: Optional[Callable[[str, str], None]] = None,
         sample_rate: int = 16000,
         api_key: Optional[str] = None,
         format_turns: bool = True,
         speech_model: str = "u3-rt-pro",
         prompt: Optional[str] = DEFAULT_PROMPT,
         cost_tracker: Optional[CostTracker] = None,
+        label: str = "?",
+        speaker_labels: bool = False,
+        max_speakers: Optional[int] = None,
     ):
         self.on_partial = on_partial
         self.on_final = on_final
@@ -53,6 +64,9 @@ class StreamingTranscriber:
         self.speech_model = speech_model
         self.prompt = prompt
         self.cost_tracker = cost_tracker
+        self.label = label
+        self.speaker_labels = speaker_labels
+        self.max_speakers = max_speakers
 
         self._ws: Optional[websocket.WebSocketApp] = None
         self._thread: Optional[threading.Thread] = None
@@ -75,6 +89,10 @@ class StreamingTranscriber:
             params["speech_model"] = self.speech_model
         if self.prompt:
             params["prompt"] = self.prompt
+        if self.speaker_labels:
+            params["speaker_labels"] = "true"
+            if self.max_speakers:
+                params["max_speakers"] = self.max_speakers
         return f"{WS_URL}?{urlencode(params)}"
 
     def _on_open(self, ws):
@@ -96,16 +114,28 @@ class StreamingTranscriber:
             if not transcript:
                 return
             end_of_turn = data.get("end_of_turn", False)
+            # Combinacion de etiquetas:
+            #   - label fijo de la pista (Yo / Otros)  -> separa mic de loopback
+            #   - speaker_label del server (A, B, ...) -> separa voces remotas
+            # Resultado: "Yo", "Otros", "Otros:A", "Otros:B", "A", segun lo que
+            # tengamos. UNKNOWN del server (segmentos < 1s) se ignora.
+            server_label = data.get("speaker_label")
+            if server_label == "UNKNOWN":
+                server_label = None
+            if server_label and self.label and self.label != "?":
+                speaker = f"{self.label}:{server_label}"
+            else:
+                speaker = server_label or self.label or "?"
             if end_of_turn:
-                log(f"[Streaming] FINAL: {transcript[:120]}")
+                log(f"[Streaming:{self.label}] FINAL [{speaker}]: {transcript[:120]}")
                 if self.on_final:
-                    self.on_final(transcript)
+                    self.on_final(transcript, speaker)
                 self._last_partial = ""
             else:
                 if transcript != self._last_partial:
                     self._last_partial = transcript
                     if self.on_partial:
-                        self.on_partial(transcript)
+                        self.on_partial(transcript, speaker)
         elif msg_type == "Termination":
             log(f"[Streaming] Sesion terminada. {data.get('audio_duration_seconds', 0):.1f}s procesados")
         elif msg_type == "Error":
