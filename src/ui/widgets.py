@@ -1,8 +1,7 @@
 import time
 
-import customtkinter as ctk
-import array
-from collections import deque
+import customtkinter as ctk  # type: ignore
+from collections import deque # type: ignore
 
 from ..audio.visualizer import get_amplitude_bar as get_ascii_bar
 

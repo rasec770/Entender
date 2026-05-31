@@ -17,7 +17,7 @@ import threading
 from typing import Callable, Optional
 from urllib.parse import urlencode
 
-import websocket  # type: ignore  (websocket-client)
+import websocket  # type: ignore
 
 from .logbus import log
 from .cost_tracker import CostTracker
@@ -160,7 +160,7 @@ class StreamingTranscriber:
             log(f"[Streaming] Conectando a {url}")
             self._ws = websocket.WebSocketApp(
                 url,
-                header={"Authorization": self.api_key},
+                header={"Authorization": self.api_key}, # type: ignore
                 on_open=self._on_open,
                 on_message=self._on_message,
                 on_error=self._on_error,
