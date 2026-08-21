@@ -4,15 +4,17 @@ import customtkinter as ctk  # type: ignore
 from collections import deque # type: ignore
 
 from ..audio.visualizer import get_amplitude_bar as get_ascii_bar
+from .theme import C, mono_font, ui_font
 
 
 class WaveformVisualizer(ctk.CTkFrame):
     """Multi-channel real-time oscilloscope. Each named channel has its own
     rolling buffer and is drawn in its own color on the same canvas."""
 
-    def __init__(self, master, channels=None, title="🌊 Onda en vivo",
-                 width=480, height=180, buffer_size=2048, **kwargs):
-        super().__init__(master, fg_color="#1a1a1a", corner_radius=8, **kwargs)
+    def __init__(self, master, channels=None, title="Onda en vivo",
+                 width=480, height=180, buffer_size=2048,
+                 show_header=True, **kwargs):
+        super().__init__(master, fg_color=C["surface"], corner_radius=10, **kwargs)
         # channels: list of (key, label, color)
         self.channels = channels or [
             ("system", "🔊 Sistema", "#38bdf8"),
@@ -22,39 +24,42 @@ class WaveformVisualizer(ctk.CTkFrame):
         self.width = width
         self.height = height
         self.buffer_size = buffer_size
+        self.show_header = show_header
         self.buffers = {key: deque(maxlen=buffer_size) for key, _, _ in self.channels}
         self.create_widgets()
 
     def create_widgets(self):
-        header = ctk.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=8, pady=(6, 2))
+        if self.show_header:
+            header = ctk.CTkFrame(self, fg_color="transparent")
+            header.pack(fill="x", padx=10, pady=(7, 3))
 
-        ctk.CTkLabel(
-            header,
-            text=self.title,
-            font=("Arial", 11, "bold"),
-            text_color="#aaaaaa"
-        ).pack(side="left")
-
-        # Color legend on the right
-        legend = ctk.CTkFrame(header, fg_color="transparent")
-        legend.pack(side="right")
-        for _, label, color in self.channels:
             ctk.CTkLabel(
-                legend,
-                text=f"●  {label}",
-                font=("Arial", 10, "bold"),
-                text_color=color
-            ).pack(side="left", padx=6)
+                header,
+                text=self.title,
+                font=ui_font(11, "bold"),
+                text_color=C["muted"],
+            ).pack(side="left")
+
+            # Color legend on the right
+            legend = ctk.CTkFrame(header, fg_color="transparent")
+            legend.pack(side="right")
+            for _, label, color in self.channels:
+                ctk.CTkLabel(
+                    legend,
+                    text=f"●  {label}",
+                    font=ui_font(10, "bold"),
+                    text_color=color,
+                ).pack(side="left", padx=6)
 
         self.canvas = ctk.CTkCanvas(
             self,
             width=self.width,
             height=self.height,
             highlightthickness=0,
-            bg="#0d0d0d"
+            bg=C["canvas"],
         )
-        self.canvas.pack(padx=8, pady=(0, 8), fill="x")
+        canvas_pady = (0, 8) if self.show_header else 0
+        self.canvas.pack(padx=0 if not self.show_header else 8, pady=canvas_pady, fill="both", expand=True)
 
     def push_samples(self, channel_key, samples):
         """Append new int16 samples to the named channel's rolling buffer."""
@@ -73,7 +78,7 @@ class WaveformVisualizer(ctk.CTkFrame):
         mid = ch / 2
 
         # Center reference line
-        self.canvas.create_line(0, mid, cw, mid, fill="#222222")
+        self.canvas.create_line(0, mid, cw, mid, fill=C["border"])
 
         for key, _label, color in self.channels:
             buf = self.buffers[key]
@@ -106,10 +111,10 @@ class AudioVisualizer(ctk.CTkFrame):
             master,
             width=width,
             height=height,
-            fg_color="#181b1e",
-            corner_radius=7,
+            fg_color=C["surface_alt"],
+            corner_radius=9,
             border_width=1,
-            border_color="#2b3137",
+            border_color=C["border"],
             **kwargs,
         )
         self.width = width
@@ -123,7 +128,7 @@ class AudioVisualizer(ctk.CTkFrame):
             width=self.width, 
             height=self.height,
             highlightthickness=0,
-            bg="#181b1e"
+            bg=C["surface_alt"],
         )
         self.canvas.pack(fill="both", expand=True, padx=1, pady=1)
         self.draw_bar(0)
@@ -140,16 +145,16 @@ class AudioVisualizer(ctk.CTkFrame):
             12,
             text="Nivel",
             anchor="w",
-            fill="#8b949e",
-            font=("Arial", 9, "bold"),
+            fill=C["muted"],
+            font=ui_font(9, "bold"),
         )
         self.canvas.create_text(
             cw - 10,
             12,
             text=f"{int(normalized * 100)}%",
             anchor="e",
-            fill="#b6bec8",
-            font=("Consolas", 9),
+            fill=C["text_secondary"],
+            font=mono_font(9),
         )
 
         num_segments = 24
@@ -167,13 +172,13 @@ class AudioVisualizer(ctk.CTkFrame):
             x1 = x0 + segment_width
 
             if i < num_segments * 0.6:
-                color = "#22c55e"
+                color = C["success"]
             elif i < num_segments * 0.8:
                 color = "#d4a72c"
             else:
-                color = "#ef4444"
+                color = C["danger"]
 
-            fill_color = color if i < active_segments else "#252b2f"
+            fill_color = color if i < active_segments else C["border"]
 
             self.canvas.create_rectangle(
                 x0, y_top, x1, y_bottom,
@@ -188,11 +193,11 @@ class StatusIndicator(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(
             master,
-            fg_color="#181b1e",
-            corner_radius=7,
+            fg_color=C["surface_alt"],
+            corner_radius=9,
             border_width=1,
-            border_color="#2b3137",
-            height=32,
+            border_color=C["border"],
+            height=36,
             **kwargs,
         )
         self.status = "idle"
@@ -206,8 +211,8 @@ class StatusIndicator(ctk.CTkFrame):
         self.dot = ctk.CTkLabel(
             row,
             text="●",
-            font=("Arial", 12, "bold"),
-            text_color="#8b949e",
+            font=ui_font(12, "bold"),
+            text_color=C["muted"],
             width=16,
         )
         self.dot.pack(side="left")
@@ -215,8 +220,8 @@ class StatusIndicator(ctk.CTkFrame):
         self.label = ctk.CTkLabel(
             row,
             text="Listo",
-            font=("Arial", 11, "bold"),
-            text_color="#b6bec8",
+            font=ui_font(11, "bold"),
+            text_color=C["text_secondary"],
             anchor="w",
         )
         self.label.pack(side="left", padx=(4, 0), fill="x", expand=True)
@@ -224,15 +229,16 @@ class StatusIndicator(ctk.CTkFrame):
     def set_status(self, status):
         self.status = status
         styles = {
-            "idle": ("Listo", "#8b949e", "#2b3137"),
-            "recording": ("Grabando", "#ef4444", "#543038"),
-            "processing": ("Procesando", "#f3c96b", "#554225"),
-            "ready": ("Sesión lista", "#35d07f", "#2d5a3e"),
+            "idle": ("Listo para grabar", C["muted"], C["border"]),
+            "recording": ("Grabación en curso", C["danger"], C["danger_soft"]),
+            "processing": ("Procesando sesión", C["warning"], C["warning_soft"]),
+            "ready": ("Sesión completada", C["success"], C["success_soft"]),
+            "error": ("Revisa el último error", C["danger"], C["danger_soft"]),
         }
-        text, dot_color, border_color = styles.get(status, (status, "#8b949e", "#2b3137"))
+        text, dot_color, border_color = styles.get(status, (status, C["muted"], C["border"]))
         self.configure(border_color=border_color)
         self.dot.configure(text_color=dot_color)
-        self.label.configure(text=text, text_color="#d7dde4")
+        self.label.configure(text=text, text_color=C["text_secondary"])
 
 
 class DeviceSelector(ctk.CTkFrame):
@@ -252,8 +258,8 @@ class DeviceSelector(ctk.CTkFrame):
         ctk.CTkLabel(
             header,
             text=title,
-            font=("Arial", 12, "bold"),
-            text_color="#cfd6dd",
+            font=ui_font(12, "bold"),
+            text_color=C["text_secondary"],
             anchor="w",
         ).pack(side="left")
         
@@ -263,17 +269,17 @@ class DeviceSelector(ctk.CTkFrame):
             command=self.on_device_change,
             state="readonly",
             height=32,
-            font=("Arial", 11),
-            dropdown_font=("Arial", 11),
-            fg_color="#20252a",
-            border_color="#3a424b",
-            button_color="#3a424b",
-            button_hover_color="#4b5560",
-            dropdown_fg_color="#1d2227",
-            dropdown_hover_color="#2a3239",
-            text_color="#edf2f7",
-            dropdown_text_color="#edf2f7",
-            corner_radius=7,
+            font=ui_font(11),
+            dropdown_font=ui_font(11),
+            fg_color=C["surface_alt"],
+            border_color=C["border_strong"],
+            button_color=C["border_strong"],
+            button_hover_color=C["primary_soft"],
+            dropdown_fg_color=C["surface_alt"],
+            dropdown_hover_color=C["card_hover"],
+            text_color=C["text"],
+            dropdown_text_color=C["text"],
+            corner_radius=8,
         )
         self.combobox.pack(pady=0, fill="x")
     
@@ -305,47 +311,72 @@ class DeviceSelector(ctk.CTkFrame):
 
 class SessionList(ctk.CTkScrollableFrame):
     def __init__(self, master, on_select=None, on_delete=None, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(
+            master,
+            fg_color="transparent",
+            corner_radius=0,
+            border_width=0,
+            **kwargs,
+        )
         self.on_select = on_select
         self.on_delete = on_delete
         self.sessions = []
         self.selected_session = None
+        self.filter_query = ""
         self.create_widgets()
     
     def create_widgets(self):
         self.empty_label = ctk.CTkLabel(
             self,
             text="No hay sesiones grabadas",
-            text_color="#666666",
-            font=("Arial", 14)
+            text_color=C["subtle"],
+            font=ui_font(13),
         )
         self.empty_label.pack(pady=40)
     
     def set_sessions(self, sessions):
         self.sessions = sessions
         self.refresh_list()
+
+    def filter_sessions(self, query: str):
+        """Filter cards without losing the complete loaded session list."""
+
+        self.filter_query = query.strip().casefold()
+        self.refresh_list()
     
     def refresh_list(self):
         for widget in self.winfo_children():
             widget.destroy()
         
-        if not self.sessions:
+        visible_sessions = self.sessions
+        if self.filter_query:
+            visible_sessions = [
+                session for session in self.sessions
+                if self.filter_query in session.get("name", "").casefold()
+                or self.filter_query in session.get("time", "").casefold()
+            ]
+
+        if not visible_sessions:
             self.empty_label = ctk.CTkLabel(
                 self,
-                text="No hay sesiones grabadas",
-                text_color="#666666",
-                font=("Arial", 14)
+                text="No encontramos sesiones" if self.filter_query else "Aún no hay sesiones grabadas",
+                text_color=C["subtle"],
+                font=ui_font(13),
             )
             self.empty_label.pack(pady=40)
             return
         
-        for session in self.sessions:
+        for session in visible_sessions:
             self.create_session_item(session)
     
     def create_session_item(self, session):
-        # Card style
-        frame = ctk.CTkFrame(self, fg_color="#2b2b2b", corner_radius=8, border_width=1, border_color="#333333")
-        frame.pack(fill="x", pady=5, padx=5)
+        frame = ctk.CTkFrame(
+            self,
+            fg_color=C["surface_alt"],
+            corner_radius=6,
+            border_width=0,
+        )
+        frame.pack(fill="x", pady=5, padx=6)
         
         # Content frame
         content = ctk.CTkFrame(frame, fg_color="transparent")
@@ -358,8 +389,8 @@ class SessionList(ctk.CTkScrollableFrame):
         ctk.CTkLabel(
             header,
             text="📁 " + session['name'],
-            font=("Arial", 13, "bold"),
-            text_color="#eeeeee"
+            font=ui_font(13, "bold"),
+            text_color=C["text"],
         ).pack(side="left")
         
         # Details
@@ -369,8 +400,8 @@ class SessionList(ctk.CTkScrollableFrame):
         ctk.CTkLabel(
             details,
             text=session['time'],
-            font=("Consolas", 11),
-            text_color="#888888"
+            font=mono_font(10),
+            text_color=C["muted"],
         ).pack(side="left")
         
         # Action buttons (right-aligned, packed in reverse so order is: 📂 then 🗑)
@@ -379,9 +410,12 @@ class SessionList(ctk.CTkScrollableFrame):
             text="🗑 Eliminar",
             height=24,
             width=100,
-            fg_color="#7a1f1f",
-            hover_color="#a02828",
-            font=("Arial", 11),
+            fg_color="transparent",
+            hover_color=C["danger_soft"],
+            border_width=1,
+            border_color=C["danger_soft"],
+            text_color=C["danger"],
+            font=ui_font(11, "bold"),
             command=lambda s=session: self.delete_session(s)
         )
         btn_delete.pack(side="right", padx=(5, 10), pady=(0, 10))
@@ -391,9 +425,12 @@ class SessionList(ctk.CTkScrollableFrame):
             text="📂 Abrir",
             height=24,
             width=100,
-            fg_color="#2c5282",
-            hover_color="#3182ce",
-            font=("Arial", 11),
+            fg_color=C["primary_soft"],
+            hover_color=C["primary"],
+            border_width=1,
+            border_color=C["primary"],
+            text_color=C["text"],
+            font=ui_font(11, "bold"),
             command=lambda s=session: self.select_session(s)
         )
         btn_open.pack(side="right", padx=5, pady=(0, 10))
@@ -409,60 +446,67 @@ class SessionList(ctk.CTkScrollableFrame):
 
 
 class CopilotPanel(ctk.CTkFrame):
-    """Panel central del Copiloto: header + 5 tarjetas en grid horizontal.
+    """Responsive Copilot workspace with independently scrollable cards.
 
-    Cada tarjeta tiene su propio scroll interno para que las listas largas
-    no rompan el layout.
+    The cards use five, three, two or one columns depending on the available
+    width, so the content remains readable on smaller windows.
     """
 
     CARDS = [
-        ("tema", "🎯 Tema actual", "#1f3a52"),
-        ("preguntas", "❓ Preguntas planteadas", "#3a2a52"),
-        ("dudas", "🤔 Dudas detectadas", "#52401f"),
-        ("sugeridas", "💡 Te sugiero preguntar", "#1f5238"),
-        ("decisiones", "✅ Decisiones / Action items", "#522a2a"),
+        ("tema", "🎯 Tema actual", "#60A5FA"),
+        ("preguntas", "❓ Preguntas planteadas", "#C084FC"),
+        ("dudas", "🤔 Dudas detectadas", "#FBBF24"),
+        ("sugeridas", "💡 Te sugiero preguntar", "#34D399"),
+        ("decisiones", "✅ Decisiones / Action items", "#FB7185"),
     ]
 
     def __init__(self, master, on_copy=None, **kwargs):
-        super().__init__(master, fg_color="#161616", corner_radius=10, **kwargs)
+        super().__init__(
+            master,
+            fg_color="transparent",
+            corner_radius=0,
+            border_width=0,
+            **kwargs,
+        )
         self.on_copy = on_copy
         self._cards = {}
         self._last_update_ts = 0.0
+        self._layout_columns = None
         self.create_widgets()
 
     def create_widgets(self):
         # Header: titulo + estado
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=14, pady=(10, 4))
+        header.pack(fill="x", padx=0, pady=(2, 4))
 
         ctk.CTkLabel(
             header,
-            text="🤖 Copiloto",
-            font=("Arial", 18, "bold"),
-            text_color="#e0e0e0",
+            text="Copiloto en vivo",
+            font=ui_font(18, "bold"),
+            text_color=C["text"],
         ).pack(side="left")
 
         self.status_label = ctk.CTkLabel(
             header,
             text="● Inactivo",
-            font=("Arial", 12, "bold"),
-            text_color="#666666",
+            font=ui_font(11, "bold"),
+            text_color=C["subtle"],
         )
         self.status_label.pack(side="right")
 
         self.cost_label = ctk.CTkLabel(
             header,
             text="💲 $0.0000",
-            font=("Consolas", 12, "bold"),
-            text_color="#e6a800",
+            font=mono_font(11, "bold"),
+            text_color=C["warning"],
         )
         self.cost_label.pack(side="right", padx=(0, 14))
 
         self.images_label = ctk.CTkLabel(
             header,
             text="",
-            font=("Arial", 12, "bold"),
-            text_color="#8b5cf6",
+            font=ui_font(11, "bold"),
+            text_color=C["purple"],
         )
         self.images_label.pack(side="right", padx=(0, 14))
 
@@ -470,43 +514,45 @@ class CopilotPanel(ctk.CTkFrame):
         self.summary_label = ctk.CTkLabel(
             self,
             text="Activa el copiloto desde la barra lateral para empezar.",
-            font=("Arial", 13, "italic"),
-            text_color="#b8b8b8",
+            font=ui_font(13),
+            text_color=C["text_secondary"],
             wraplength=1300,
             justify="left",
             anchor="w",
         )
-        self.summary_label.pack(fill="x", padx=14, pady=(0, 10))
+        self.summary_label.pack(fill="x", padx=0, pady=(0, 10))
         self.bind("<Configure>", self._on_panel_resize)
         self._last_panel_w = 0
 
-        # Grid horizontal: 5 columnas, expandibles
-        grid = ctk.CTkFrame(self, fg_color="transparent")
-        grid.pack(fill="both", expand=True, padx=10, pady=(0, 10))
-        for i in range(len(self.CARDS)):
-            grid.grid_columnconfigure(i, weight=1, uniform="cards")
-        grid.grid_rowconfigure(0, weight=1)
+        self.card_grid = ctk.CTkFrame(self, fg_color="transparent")
+        self.card_grid.pack(fill="both", expand=True, padx=0, pady=(0, 4))
 
         for col, (key, title, accent) in enumerate(self.CARDS):
-            self._build_card(grid, col, key, title, accent)
+            self._build_card(self.card_grid, col, key, title, accent)
+        self.after_idle(lambda: self._layout_cards(max(1, self.winfo_width())))
 
     def _build_card(self, parent, col, key, title, accent):
-        card = ctk.CTkFrame(parent, fg_color="#1e1e1e", corner_radius=8)
-        card.grid(row=0, column=col, padx=4, sticky="nsew")
+        card = ctk.CTkFrame(
+            parent,
+            fg_color=C["surface_alt"],
+            corner_radius=6,
+            border_width=0,
+        )
+        card.grid(row=0, column=col, padx=6, pady=4, sticky="nsew")
 
-        title_bar = ctk.CTkFrame(card, fg_color=accent, corner_radius=6, height=34)
-        title_bar.pack(fill="x", padx=2, pady=(2, 0))
+        title_bar = ctk.CTkFrame(card, fg_color="transparent", corner_radius=0, height=38)
+        title_bar.pack(fill="x", padx=4, pady=(4, 0))
         title_bar.pack_propagate(False)
 
         ctk.CTkLabel(
             title_bar,
             text=title,
-            font=("Arial", 13, "bold"),
-            text_color="#ffffff",
+            font=ui_font(12, "bold"),
+            text_color=accent,
         ).pack(side="left", padx=10)
 
         body = ctk.CTkScrollableFrame(card, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=4, pady=(4, 6))
+        body.pack(fill="both", expand=True, padx=4, pady=(0, 6))
 
         canvas = getattr(body, "_parent_canvas", None)
         def _on_wheel(event, c=canvas):
@@ -567,15 +613,15 @@ class CopilotPanel(ctk.CTkFrame):
 
     def set_status(self, status: str):
         if status == "analizando":
-            self.status_label.configure(text="● Analizando...", text_color="#e6a800")
+            self.status_label.configure(text="● Analizando", text_color=C["warning"])
         elif status == "listo":
-            self.status_label.configure(text="● En vivo", text_color="#22c55e")
+            self.status_label.configure(text="● En vivo", text_color=C["success"])
         elif status == "error":
-            self.status_label.configure(text="● Error", text_color="#aa3333")
+            self.status_label.configure(text="● Error", text_color=C["danger"])
         elif status == "inactivo":
-            self.status_label.configure(text="● Inactivo", text_color="#666666")
+            self.status_label.configure(text="● Inactivo", text_color=C["subtle"])
         else:
-            self.status_label.configure(text=f"● {status}", text_color="#aaaaaa")
+            self.status_label.configure(text=f"● {status}", text_color=C["muted"])
 
     def update_state(self, state):
         self._last_update_ts = time.time()
@@ -622,8 +668,8 @@ class CopilotPanel(ctk.CTkFrame):
             ctk.CTkLabel(
                 card["frame"],
                 text=line,
-                font=("Arial", 12),
-                text_color="#d0d0d0",
+                font=ui_font(12),
+                text_color=C["text_secondary"],
                 wraplength=wrap,
                 justify="left",
                 anchor="w",
@@ -639,21 +685,27 @@ class CopilotPanel(ctk.CTkFrame):
             ctk.CTkLabel(
                 card["frame"],
                 text="(esperando sugerencias)",
-                font=("Arial", 12, "italic"),
-                text_color="#888888",
+                font=ui_font(12),
+                text_color=C["muted"],
             ).pack(anchor="w")
             if isinstance(key, str):
                 self._rebind_card_wheel(key)
             return
         wrap = max(80, card.get("wrap", 200) - 16)
         for s in suggestions:
-            chip = ctk.CTkFrame(card["frame"], fg_color="#264a36", corner_radius=6)
+            chip = ctk.CTkFrame(
+                card["frame"],
+                fg_color=C["primary_soft"],
+                corner_radius=8,
+                border_width=1,
+                border_color=C["primary"],
+            )
             chip.pack(fill="x", pady=3)
             lbl = ctk.CTkLabel(
                 chip,
                 text=s,
-                font=("Arial", 12),
-                text_color="#e8e8e8",
+                font=ui_font(12),
+                text_color=C["text"],
                 wraplength=wrap,
                 justify="left",
                 anchor="w",
@@ -661,8 +713,8 @@ class CopilotPanel(ctk.CTkFrame):
             lbl.pack(fill="x", padx=8, pady=6)
             for w in (chip, lbl):
                 w.bind("<Button-1>", lambda e, text=s: self._copy(text))
-                w.bind("<Enter>", lambda e, c=chip: c.configure(fg_color="#2f6048"))
-                w.bind("<Leave>", lambda e, c=chip: c.configure(fg_color="#264a36"))
+                w.bind("<Enter>", lambda e, c=chip: c.configure(fg_color=C["primary"]))
+                w.bind("<Leave>", lambda e, c=chip: c.configure(fg_color=C["primary_soft"]))
                 try:
                     w.configure(cursor="hand2")
                 except Exception:
@@ -676,6 +728,7 @@ class CopilotPanel(ctk.CTkFrame):
 
     def _on_panel_resize(self, event):
         w = max(200, event.width - 40)
+        self._layout_cards(event.width)
         if abs(w - self._last_panel_w) < 10:
             return
         self._last_panel_w = w
@@ -683,6 +736,45 @@ class CopilotPanel(ctk.CTkFrame):
             self.summary_label.configure(wraplength=w)
         except Exception:
             pass
+
+    def _layout_cards(self, width: int):
+        """Reflow Copilot cards while keeping their internal scroll areas."""
+
+        if width >= 1150:
+            columns = 5
+        elif width >= 760:
+            columns = 3
+        elif width >= 520:
+            columns = 2
+        else:
+            columns = 1
+
+        if columns == self._layout_columns:
+            return
+        self._layout_columns = columns
+
+        max_columns = len(self.CARDS)
+        max_rows = len(self.CARDS)
+        for index in range(max_columns):
+            self.card_grid.grid_columnconfigure(index, weight=0, uniform="")
+        for index in range(max_rows):
+            self.card_grid.grid_rowconfigure(index, weight=0, uniform="")
+
+        for index, (key, _title, _accent) in enumerate(self.CARDS):
+            row, column = divmod(index, columns)
+            self._cards[key]["card_widget"].grid_configure(
+                row=row,
+                column=column,
+                padx=6,
+                pady=4,
+                sticky="nsew",
+            )
+
+        rows = (len(self.CARDS) + columns - 1) // columns
+        for column in range(columns):
+            self.card_grid.grid_columnconfigure(column, weight=1, uniform="copilot_columns")
+        for row in range(rows):
+            self.card_grid.grid_rowconfigure(row, weight=1, uniform="copilot_rows")
 
     def _on_card_resize(self, key, event):
         card = self._cards.get(key)
@@ -731,7 +823,13 @@ class BottomPanel(ctk.CTkFrame):
 
     def __init__(self, master, on_send_chat=None, collapsed_height: int = 32,
                  expanded_height: int = 240, **kwargs):
-        super().__init__(master, fg_color="#161616", corner_radius=8, **kwargs)
+        super().__init__(
+            master,
+            fg_color="transparent",
+            corner_radius=0,
+            border_width=0,
+            **kwargs,
+        )
         self.on_send_chat = on_send_chat
         self.collapsed_height = collapsed_height
         self.expanded_height = expanded_height
@@ -744,16 +842,16 @@ class BottomPanel(ctk.CTkFrame):
     def create_widgets(self):
         # --- Barra de tabs ---
         tabs = ctk.CTkFrame(self, fg_color="transparent", height=self.collapsed_height)
-        tabs.pack(fill="x", padx=8, pady=(4, 0))
+        tabs.pack(fill="x", padx=0, pady=(2, 0))
         tabs.pack_propagate(False)
 
         self.tab_chat_btn = ctk.CTkButton(
             tabs,
             text="💬 Chat",
-            font=("Arial", 11, "bold"),
-            fg_color="#1f2937",
-            hover_color="#2a3441",
-            text_color="#e0e0e0",
+            font=ui_font(11, "bold"),
+            fg_color=C["primary_soft"],
+            hover_color=C["card_hover"],
+            text_color=C["text"],
             width=110,
             height=24,
             command=lambda: self._switch_tab("chat"),
@@ -763,10 +861,10 @@ class BottomPanel(ctk.CTkFrame):
         self.tab_logs_btn = ctk.CTkButton(
             tabs,
             text="📜 Logs",
-            font=("Arial", 11, "bold"),
+            font=ui_font(11, "bold"),
             fg_color="transparent",
-            hover_color="#222222",
-            text_color="#888888",
+            hover_color=C["card_hover"],
+            text_color=C["muted"],
             width=110,
             height=24,
             command=lambda: self._switch_tab("logs"),
@@ -776,10 +874,10 @@ class BottomPanel(ctk.CTkFrame):
         self.collapse_btn = ctk.CTkButton(
             tabs,
             text="▾",
-            font=("Arial", 12, "bold"),
+            font=ui_font(12, "bold"),
             fg_color="transparent",
-            hover_color="#222222",
-            text_color="#888888",
+            hover_color=C["card_hover"],
+            text_color=C["muted"],
             width=28,
             height=24,
             command=self.toggle,
@@ -791,16 +889,24 @@ class BottomPanel(ctk.CTkFrame):
 
         # Tab Chat
         self.chat_frame = ctk.CTkFrame(self.body, fg_color="transparent")
-        self.chat_scroll = ctk.CTkScrollableFrame(self.chat_frame, fg_color="#0d0d0d")
-        self.chat_scroll.pack(fill="both", expand=True, padx=8, pady=(6, 0))
+        self.chat_scroll = ctk.CTkScrollableFrame(
+            self.chat_frame,
+            fg_color=C["surface"],
+            corner_radius=8,
+        )
+        self.chat_scroll.pack(fill="both", expand=True, padx=0, pady=(6, 0))
 
         input_row = ctk.CTkFrame(self.chat_frame, fg_color="transparent")
-        input_row.pack(fill="x", padx=8, pady=6)
+        input_row.pack(fill="x", padx=0, pady=6)
 
         self.chat_input = ctk.CTkEntry(
             input_row,
             placeholder_text="Preguntale al copiloto... (Enter para enviar)",
-            font=("Arial", 12),
+            font=ui_font(12),
+            fg_color=C["surface_alt"],
+            border_color=C["border_strong"],
+            text_color=C["text"],
+            placeholder_text_color=C["subtle"],
             height=32,
         )
         self.chat_input.pack(side="left", fill="x", expand=True, padx=(0, 6))
@@ -809,9 +915,9 @@ class BottomPanel(ctk.CTkFrame):
         self.send_btn = ctk.CTkButton(
             input_row,
             text="Enviar",
-            font=("Arial", 11, "bold"),
-            fg_color="#0f766e",
-            hover_color="#14b8a6",
+            font=ui_font(11, "bold"),
+            fg_color=C["primary"],
+            hover_color=C["primary_hover"],
             width=70,
             height=32,
             command=self._on_send,
@@ -822,12 +928,12 @@ class BottomPanel(ctk.CTkFrame):
         self.logs_frame = ctk.CTkFrame(self.body, fg_color="transparent")
         self.log_box = ctk.CTkTextbox(
             self.logs_frame,
-            fg_color="#0d0d0d",
-            text_color="#a0e0a0",
-            font=("Consolas", 10),
+            fg_color=C["surface"],
+            text_color="#A7E8C0",
+            font=mono_font(10),
             wrap="word",
         )
-        self.log_box.pack(fill="both", expand=True, padx=8, pady=(6, 6))
+        self.log_box.pack(fill="both", expand=True, padx=0, pady=(6, 6))
         self.log_box.configure(state="disabled")
 
         # Activar el tab default
@@ -837,13 +943,13 @@ class BottomPanel(ctk.CTkFrame):
         self.active_tab = tab
         # Pintar tabs
         if tab == "chat":
-            self.tab_chat_btn.configure(fg_color="#1f2937", text_color="#e0e0e0")
-            self.tab_logs_btn.configure(fg_color="transparent", text_color="#888888")
+            self.tab_chat_btn.configure(fg_color=C["primary_soft"], text_color=C["text"])
+            self.tab_logs_btn.configure(fg_color="transparent", text_color=C["muted"])
             self.logs_frame.pack_forget()
             self.chat_frame.pack(fill="both", expand=True)
         else:
-            self.tab_logs_btn.configure(fg_color="#1f2937", text_color="#e0e0e0")
-            self.tab_chat_btn.configure(fg_color="transparent", text_color="#888888")
+            self.tab_logs_btn.configure(fg_color=C["primary_soft"], text_color=C["text"])
+            self.tab_chat_btn.configure(fg_color="transparent", text_color=C["muted"])
             self.chat_frame.pack_forget()
             self.logs_frame.pack(fill="both", expand=True)
         if not self.expanded:
@@ -856,7 +962,7 @@ class BottomPanel(ctk.CTkFrame):
         self.expanded = expanded
         if expanded:
             self.collapse_btn.configure(text="▾")
-            self.body.pack(fill="both", expand=True, padx=4, pady=(0, 4))
+            self.body.pack(fill="both", expand=True, padx=0, pady=(0, 4))
             self.configure(height=self.expanded_height)
         else:
             self.collapse_btn.configure(text="▸")
@@ -878,7 +984,7 @@ class BottomPanel(ctk.CTkFrame):
         """role: 'user' | 'assistant' | 'system'"""
         bubble = ctk.CTkFrame(
             self.chat_scroll,
-            fg_color="#1f2937" if role == "user" else "#0f3a36" if role == "assistant" else "#3a2a1f",
+            fg_color=C["info_soft"] if role == "user" else C["primary_soft"] if role == "assistant" else C["warning_soft"],
             corner_radius=8,
         )
         anchor = "e" if role == "user" else "w"
@@ -888,15 +994,15 @@ class BottomPanel(ctk.CTkFrame):
         ctk.CTkLabel(
             bubble,
             text=who,
-            font=("Arial", 10, "bold"),
-            text_color="#9aa0a6" if role != "user" else "#a0c0e0",
+            font=ui_font(10, "bold"),
+            text_color=C["muted"] if role != "user" else "#A9CCFA",
             anchor="w",
         ).pack(fill="x", padx=10, pady=(6, 0))
         ctk.CTkLabel(
             bubble,
             text=text,
-            font=("Arial", 12),
-            text_color="#e8e8e8",
+            font=ui_font(12),
+            text_color=C["text"],
             wraplength=900,
             justify="left",
             anchor="w",

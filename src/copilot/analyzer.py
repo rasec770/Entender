@@ -10,6 +10,7 @@ from typing import Optional
 
 from anthropic import Anthropic
 
+from ..config import settings
 from .state import MeetingState
 from .logbus import log
 from .cost_tracker import CostTracker
@@ -103,7 +104,7 @@ Schema exacto de tu respuesta:
 class CopilotAnalyzer:
     def __init__(self, api_key: Optional[str] = None, model: str = COPILOT_MODEL_LIVE,
                  cost_tracker: Optional[CostTracker] = None):
-        self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY")
+        self.api_key = api_key or settings.ANTHROPIC_API_KEY
         if not self.api_key:
             raise RuntimeError(
                 "Falta ANTHROPIC_API_KEY. Agregala a tu .env para usar el Copiloto."

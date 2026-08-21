@@ -3,14 +3,13 @@ import datetime
 import assemblyai as aai #type: ignore
 
 from ..config.ssl import configure_ssl, patch_httpx_for_ssl
-from ..config.settings import ASSEMBLYAI_API_KEY
+from ..config.settings import get_api_key
 
 configure_ssl()
 patch_httpx_for_ssl()
 
-aai.settings.api_key = ASSEMBLYAI_API_KEY
-
 def transcribe_audio(file_path, screenshots=None, output_folder=None):
+    aai.settings.api_key = get_api_key("ASSEMBLYAI_API_KEY")
     print(f"\n[AI] Procesando transcripción para: {os.path.basename(file_path)}...")
     
     config = aai.TranscriptionConfig(

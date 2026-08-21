@@ -11,11 +11,13 @@ import pyaudiowpatch as pyaudio #type: ignore
 from PIL import ImageGrab, Image, ImageTk
 
 from .widgets import AudioVisualizer, StatusIndicator, DeviceSelector, SessionList, WaveformVisualizer, CopilotPanel, BottomPanel
+from .theme import C, mono_font, ui_font
 from ..audio.devices import list_audio_devices
 from ..audio.recorder import record_dual_audio, get_folder_name, test_microphone, test_dual_channels
 from ..audio.processor import combine_frames
 from ..audio.streaming_helper import SingleStreamConverter
 from ..transcription.transcriber import transcribe_audio
+from ..config import settings
 from ..config.settings import CHUNK_SIZE, MIC_GAIN
 from ..companion.server import CompanionServer
 from ..copilot import CopilotAnalyzer, CopilotCoordinator, StreamingTranscriber, MeetingState, CostTracker, CopilotChat, logbus
@@ -69,9 +71,22 @@ class EntenderGUI(ctk.CTk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
     
     def setup_window(self):
-        self.title("ENTENDER - Sistema de Grabación")
-        self.geometry("1500x850")
-        self.minsize(1200, 750)
+        self.title("ENTENDER · Workspace de reuniones")
+        self.minsize(960, 620)
+        # CustomTkinter expresses geometry in logical pixels but Tk reports
+        # the monitor in physical pixels. Account for Windows DPI scaling so
+        # a 125%/150% display does not push the window below the taskbar.
+        window_scale = max(1.0, self._get_window_scaling())
+        screen_width = int(self.winfo_screenwidth() / window_scale)
+        screen_height = int(self.winfo_screenheight() / window_scale)
+        window_width = min(1500, max(960, screen_width - 48))
+        window_height = min(850, max(620, screen_height - 64))
+        window_x = max(0, (screen_width - window_width) // 2)
+        window_y = max(0, (screen_height - window_height) // 2)
+        self.geometry(
+            f"{window_width}x{window_height}+{window_x}+{window_y}"
+        )
+        self.configure(fg_color=C["app"])
     
     def setup_theme(self):
         ctk.set_appearance_mode("dark")
@@ -82,12 +97,12 @@ class EntenderGUI(ctk.CTk):
         self.create_main_content()
     
     def create_sidebar(self):
-        self.sidebar = ctk.CTkFrame(self, width=260, fg_color="#111315", corner_radius=0)
+        self.sidebar = ctk.CTkFrame(self, width=272, fg_color=C["sidebar"], corner_radius=0)
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
         title_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        title_frame.pack(pady=(22, 10), padx=18, fill="x")
+        title_frame.pack(pady=(24, 12), padx=20, fill="x")
 
         brand_row = ctk.CTkFrame(title_frame, fg_color="transparent")
         brand_row.pack(fill="x")
@@ -95,45 +110,53 @@ class EntenderGUI(ctk.CTk):
         ctk.CTkLabel(
             brand_row,
             text="ENTENDER",
-            font=("Roboto", 22, "bold"),
-            text_color="#f7f7f7",
+            font=ui_font(23, "bold"),
+            text_color=C["text"],
         ).pack(side="left", anchor="w")
         ctk.CTkLabel(
+            brand_row,
+            text="  LIVE  ",
+            font=ui_font(9, "bold"),
+            fg_color=C["primary_soft"],
+            text_color=C["primary_hover"],
+            corner_radius=6,
+        ).pack(side="right")
+        ctk.CTkLabel(
             title_frame,
-            text="Sistema de Grabación",
-            font=("Arial", 10),
-            text_color="#7a828a",
+            text="Tu espacio para reuniones y notas",
+            font=ui_font(10),
+            text_color=C["muted"],
         ).pack(anchor="w", pady=(2, 0))
 
         self.status_indicator = StatusIndicator(self.sidebar)
-        self.status_indicator.pack(pady=(0, 18), fill="x", padx=18)
+        self.status_indicator.pack(pady=(0, 18), fill="x", padx=20)
 
         self._sidebar_section_label("ENTRADA DE AUDIO")
 
         mic_box = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        mic_box.pack(fill="x", padx=18, pady=(0, 8))
+        mic_box.pack(fill="x", padx=20, pady=(0, 8))
         self.mic_selector = DeviceSelector(
             mic_box, device_type="input", on_change=self.on_device_change
         )
         self.mic_selector.pack(fill="x")
 
         self.audio_visualizer = AudioVisualizer(self.sidebar, width=224, height=50)
-        self.audio_visualizer.pack(padx=18, pady=(0, 18), fill="x")
+        self.audio_visualizer.pack(padx=20, pady=(0, 18), fill="x")
 
         self._sidebar_section_label("GRABACIÓN")
 
         controls = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        controls.pack(fill="x", padx=18, pady=(0, 8))
+        controls.pack(fill="x", padx=20, pady=(0, 8))
 
         self.start_btn = ctk.CTkButton(
             controls,
             text="▶ Iniciar grabación",
-            font=("Arial", 13, "bold"),
-            fg_color="#1fa858",
-            hover_color="#27b967",
-            text_color="#f8fafc",
-            height=40,
-            corner_radius=7,
+            font=ui_font(13, "bold"),
+            fg_color=C["primary"],
+            hover_color=C["primary_hover"],
+            text_color=C["text"],
+            height=42,
+            corner_radius=9,
             command=self.start_recording,
         )
         self.start_btn.pack(pady=(0, 8), fill="x")
@@ -146,15 +169,15 @@ class EntenderGUI(ctk.CTk):
         self.stop_btn = ctk.CTkButton(
             secondary_controls,
             text="■ Detener",
-            font=("Arial", 11, "bold"),
-            fg_color="#1a1d20",
-            hover_color="#2a1f20",
+            font=ui_font(11, "bold"),
+            fg_color=C["surface_alt"],
+            hover_color=C["danger_soft"],
             border_width=1,
-            border_color="#30363d",
-            text_color="#9aa4ad",
-            text_color_disabled="#5f6670",
-            height=32,
-            corner_radius=7,
+            border_color=C["border"],
+            text_color=C["muted"],
+            text_color_disabled=C["subtle"],
+            height=34,
+            corner_radius=8,
             command=self.stop_recording,
             state="disabled",
         )
@@ -163,15 +186,15 @@ class EntenderGUI(ctk.CTk):
         self.screenshot_btn = ctk.CTkButton(
             secondary_controls,
             text="Captura (P)",
-            font=("Arial", 11),
-            fg_color="#1a1d20",
-            hover_color="#252b31",
+            font=ui_font(11),
+            fg_color=C["surface_alt"],
+            hover_color=C["card_hover"],
             border_width=1,
-            border_color="#30363d",
-            text_color="#9aa4ad",
-            text_color_disabled="#5f6670",
-            height=32,
-            corner_radius=7,
+            border_color=C["border"],
+            text_color=C["muted"],
+            text_color_disabled=C["subtle"],
+            height=34,
+            corner_radius=8,
             command=self.take_screenshot,
             state="disabled",
         )
@@ -180,19 +203,19 @@ class EntenderGUI(ctk.CTk):
         self._sidebar_section_label("MODOS")
 
         modes = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        modes.pack(fill="x", padx=18, pady=(0, 6))
+        modes.pack(fill="x", padx=20, pady=(0, 6))
 
         self.copilot_btn = ctk.CTkButton(
             modes,
             text="○ Copiloto",
-            font=("Arial", 12, "bold"),
-            fg_color="#181b1e",
-            hover_color="#20262b",
+            font=ui_font(12, "bold"),
+            fg_color=C["surface_alt"],
+            hover_color=C["card_hover"],
             border_width=1,
-            border_color="#2b3137",
-            text_color="#d7dde4",
-            height=36,
-            corner_radius=7,
+            border_color=C["border"],
+            text_color=C["text_secondary"],
+            height=38,
+            corner_radius=8,
             anchor="w",
             command=self.toggle_copilot,
         )
@@ -201,27 +224,27 @@ class EntenderGUI(ctk.CTk):
         self.companion_btn = ctk.CTkButton(
             modes,
             text="○ Modo compañero",
-            font=("Arial", 12, "bold"),
-            fg_color="#181b1e",
-            hover_color="#20262b",
+            font=ui_font(12, "bold"),
+            fg_color=C["surface_alt"],
+            hover_color=C["card_hover"],
             border_width=1,
-            border_color="#2b3137",
-            text_color="#d7dde4",
-            height=36,
-            corner_radius=7,
+            border_color=C["border"],
+            text_color=C["text_secondary"],
+            height=38,
+            corner_radius=8,
             anchor="w",
             command=self.toggle_companion_mode,
         )
         self.companion_btn.pack(fill="x")
 
         footer = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        footer.pack(side="bottom", fill="x", padx=18, pady=16)
+        footer.pack(side="bottom", fill="x", padx=20, pady=18)
 
         ctk.CTkLabel(
             footer,
             text="HERRAMIENTAS",
-            font=("Arial", 10, "bold"),
-            text_color="#5f6872",
+            font=ui_font(10, "bold"),
+            text_color=C["subtle"],
             anchor="w",
         ).pack(fill="x", pady=(0, 6))
 
@@ -230,12 +253,12 @@ class EntenderGUI(ctk.CTk):
             text="Actualizar dispositivos",
             fg_color="transparent",
             border_width=1,
-            border_color="#2b3137",
-            text_color="#8b949e",
-            hover_color="#1b1f23",
+            border_color=C["border"],
+            text_color=C["muted"],
+            hover_color=C["card_hover"],
             height=30,
-            corner_radius=7,
-            font=("Arial", 10),
+            corner_radius=8,
+            font=ui_font(10),
             command=self.refresh_devices,
         )
         self.refresh_btn.pack(pady=(0, 4), fill="x")
@@ -245,12 +268,12 @@ class EntenderGUI(ctk.CTk):
             text="Re-analizar Sesión",
             fg_color="transparent",
             border_width=1,
-            border_color="#2b3137",
-            text_color="#8b949e",
-            hover_color="#1b1f23",
+            border_color=C["border"],
+            text_color=C["muted"],
+            hover_color=C["card_hover"],
             height=30,
-            corner_radius=7,
-            font=("Arial", 10),
+            corner_radius=8,
+            font=ui_font(10),
             command=self.analyze_session,
         )
         self.analyze_btn.pack(fill="x")
@@ -262,62 +285,77 @@ class EntenderGUI(ctk.CTk):
         ctk.CTkLabel(
             self.sidebar,
             text=text,
-            font=("Arial", 10, "bold"),
-            text_color="#5f6872",
+            font=ui_font(10, "bold"),
+            text_color=C["subtle"],
             anchor="w",
-        ).pack(fill="x", padx=18, pady=(0, 7))
+        ).pack(fill="x", padx=20, pady=(0, 7))
 
     def _set_recording_controls(self, state: str):
+        self._set_session_phase(state)
         if state == "recording":
             self.start_btn.configure(
-                text="Grabando...",
+                text="● Grabando ahora",
                 state="disabled",
-                fg_color="#1c2a23",
-                text_color_disabled="#8fd4ad",
+                fg_color=C["success_soft"],
+                text_color_disabled="#8FE0AE",
             )
             self.stop_btn.configure(
                 state="normal",
-                fg_color="#221b1d",
-                hover_color="#352124",
-                border_color="#6b3036",
-                text_color="#fca5a5",
+                fg_color=C["danger_soft"],
+                hover_color="#51232B",
+                border_color=C["danger"],
+                text_color="#FFC1C6",
             )
             self.screenshot_btn.configure(
                 state="normal",
-                fg_color="#1a1d20",
-                hover_color="#24303a",
-                border_color="#3a4652",
-                text_color="#d7dde4",
+                fg_color=C["surface_alt"],
+                hover_color=C["card_hover"],
+                border_color=C["border_strong"],
+                text_color=C["text_secondary"],
             )
         elif state == "processing":
             self.start_btn.configure(
-                text="Procesando...",
+                text="Procesando sesión…",
                 state="disabled",
-                fg_color="#272216",
-                text_color_disabled="#f3c96b",
+                fg_color=C["warning_soft"],
+                text_color_disabled=C["warning"],
             )
-            self.stop_btn.configure(state="disabled", fg_color="#1a1d20", border_color="#30363d")
-            self.screenshot_btn.configure(state="disabled", fg_color="#1a1d20", border_color="#30363d")
+            self.stop_btn.configure(state="disabled", fg_color=C["surface_alt"], border_color=C["border"])
+            self.screenshot_btn.configure(state="disabled", fg_color=C["surface_alt"], border_color=C["border"])
         else:
             self.start_btn.configure(
                 text="▶ Iniciar grabación",
                 state="normal",
-                fg_color="#1fa858",
-                hover_color="#27b967",
-                text_color="#f8fafc",
+                fg_color=C["primary"],
+                hover_color=C["primary_hover"],
+                text_color=C["text"],
             )
             self.stop_btn.configure(
                 state="disabled",
-                fg_color="#1a1d20",
-                border_color="#30363d",
-                text_color="#9aa4ad",
+                fg_color=C["surface_alt"],
+                border_color=C["border"],
+                text_color=C["muted"],
             )
             self.screenshot_btn.configure(
                 state="disabled",
-                fg_color="#1a1d20",
-                border_color="#30363d",
-                text_color="#9aa4ad",
+                fg_color=C["surface_alt"],
+                border_color=C["border"],
+                text_color=C["muted"],
             )
+
+    def _set_session_phase(self, state: str):
+        """Keep the recording header and sidebar in visual sync."""
+
+        if not hasattr(self, "phase_label"):
+            return
+        styles = {
+            "idle": ("LISTO", C["muted"], C["surface_alt"]),
+            "recording": ("EN GRABACIÓN", C["danger"], C["danger_soft"]),
+            "processing": ("PROCESANDO", C["warning"], C["warning_soft"]),
+            "ready": ("COMPLETADO", C["success"], C["success_soft"]),
+        }
+        text, color, background = styles.get(state, styles["idle"])
+        self.phase_label.configure(text=f"  ● {text}  ", text_color=color, fg_color=background)
 
     def _refresh_mode_buttons(self):
         self._configure_mode_button(
@@ -325,79 +363,144 @@ class EntenderGUI(ctk.CTk):
             active=self.copilot_enabled,
             active_text="● Copiloto activo",
             inactive_text="○ Copiloto",
-            accent="#2dd4bf",
+            accent=C["primary_hover"],
         )
         self._configure_mode_button(
             self.companion_btn,
             active=self.companion_server is not None,
             active_text="● Compañero activo",
             inactive_text="○ Modo compañero",
-            accent="#a78bfa",
+            accent=C["purple"],
         )
 
     def _configure_mode_button(self, button, active: bool, active_text: str, inactive_text: str, accent: str):
         if active:
             button.configure(
                 text=active_text,
-                fg_color="#17211f",
-                hover_color="#1c2b28",
+                fg_color=C["primary_soft"],
+                hover_color=C["card_hover"],
                 border_color=accent,
-                text_color="#eefcf8",
+                text_color=C["text"],
             )
         else:
             button.configure(
                 text=inactive_text,
-                fg_color="#181b1e",
-                hover_color="#20262b",
-                border_color="#2b3137",
-                text_color="#d7dde4",
+                fg_color=C["surface_alt"],
+                hover_color=C["card_hover"],
+                border_color=C["border"],
+                text_color=C["text_secondary"],
             )
     
     def create_main_content(self):
-        self.main_content = ctk.CTkFrame(self)
-        self.main_content.pack(side="right", fill="both", expand=True, padx=10, pady=10)
-        
-        tabs = ctk.CTkTabview(self.main_content)
+        self.main_content = ctk.CTkFrame(self, fg_color=C["app"], corner_radius=0)
+        self.main_content.pack(side="right", fill="both", expand=True, padx=24, pady=(16, 18))
+
+        topbar = ctk.CTkFrame(self.main_content, fg_color="transparent", height=54)
+        topbar.pack(fill="x", pady=(0, 8))
+        topbar.pack_propagate(False)
+
+        heading = ctk.CTkFrame(topbar, fg_color="transparent")
+        heading.pack(side="left", fill="y")
+        ctk.CTkLabel(
+            heading,
+            text="Centro de trabajo",
+            font=ui_font(21, "bold"),
+            text_color=C["text"],
+            anchor="w",
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            heading,
+            text="Graba, entiende y convierte la conversación en acciones.",
+            font=ui_font(11),
+            text_color=C["muted"],
+            anchor="w",
+        ).pack(anchor="w", pady=(1, 0))
+
+        shortcuts = ctk.CTkFrame(
+            topbar,
+            fg_color="transparent",
+        )
+        shortcuts.pack(side="right", pady=5)
+        ctk.CTkLabel(
+            shortcuts,
+            text="P  Captura   ·   Ctrl+E  Avance   ·   Ctrl+Q  Detener",
+            font=mono_font(10),
+            text_color=C["muted"],
+        ).pack(padx=12, pady=7)
+
+        tabs = ctk.CTkTabview(
+            self.main_content,
+            fg_color="transparent",
+            border_width=0,
+            corner_radius=0,
+            segmented_button_fg_color=C["app"],
+            segmented_button_selected_color=C["primary"],
+            segmented_button_selected_hover_color=C["primary_hover"],
+            segmented_button_unselected_color=C["app"],
+            segmented_button_unselected_hover_color=C["card_hover"],
+            text_color=C["text"],
+            anchor="w",
+        )
         tabs.pack(fill="both", expand=True)
+        self.tabs = tabs
         
         self.tab_recording = tabs.add("Grabación")
         self.tab_companion = tabs.add("Modo Compañero")
         self.tab_sessions = tabs.add("Sesiones")
         self.tab_tests = tabs.add("Pruebas")
+        self.tab_settings = tabs.add("Ajustes")
 
         self.create_recording_tab()
         self.create_companion_tab()
         self.create_sessions_tab()
         self.create_tests_tab()
+        self.create_settings_tab()
     
     def create_recording_tab(self):
         # Nuevo layout: header compacto (timer + sesion + onda) | copiloto central | logs colapsable abajo
         self.recording_content = ctk.CTkFrame(self.tab_recording, fg_color="transparent")
-        self.recording_content.pack(expand=True, fill="both", padx=12, pady=10)
+        self.recording_content.pack(expand=True, fill="both", padx=0, pady=(14, 0))
 
         # --- Header compacto (~95px de alto) ---
-        header = ctk.CTkFrame(self.recording_content, fg_color="#1a1a1a", corner_radius=10, height=95)
-        header.pack(fill="x", pady=(0, 8))
+        header = ctk.CTkFrame(
+            self.recording_content,
+            fg_color="transparent",
+            corner_radius=0,
+            height=108,
+            border_width=0,
+        )
+        header.pack(fill="x", pady=(0, 12))
         header.pack_propagate(False)
 
-        info_col = ctk.CTkFrame(header, fg_color="transparent", width=260)
-        info_col.pack(side="left", fill="y", padx=(14, 10))
+        info_col = ctk.CTkFrame(header, fg_color="transparent", width=285)
+        info_col.pack(side="left", fill="y", padx=(0, 28))
         info_col.pack_propagate(False)
 
+        timer_row = ctk.CTkFrame(info_col, fg_color="transparent")
+        timer_row.pack(fill="x", pady=(10, 0))
         self.time_label = ctk.CTkLabel(
-            info_col,
+            timer_row,
             text="00:00:00",
-            font=("Consolas", 30, "bold"),
-            text_color="#00aa00",
+            font=mono_font(32, "bold"),
+            text_color=C["text"],
             anchor="w",
         )
-        self.time_label.pack(anchor="w", pady=(10, 0))
+        self.time_label.pack(side="left")
+        self.phase_label = ctk.CTkLabel(
+            timer_row,
+            text="  ● LISTO  ",
+            font=ui_font(9, "bold"),
+            text_color=C["muted"],
+            fg_color=C["surface_alt"],
+            corner_radius=7,
+        )
+        self.phase_label.pack(side="right", padx=(8, 0))
 
         self.session_info_label = ctk.CTkLabel(
             info_col,
             text="Listo para grabar",
-            font=("Arial", 11),
-            text_color="#888888",
+            font=ui_font(11),
+            text_color=C["muted"],
             anchor="w",
         )
         self.session_info_label.pack(anchor="w")
@@ -406,43 +509,45 @@ class EntenderGUI(ctk.CTk):
         cap_row = ctk.CTkFrame(info_col, fg_color="transparent")
         cap_row.pack(anchor="w", pady=(2, 0))
         ctk.CTkLabel(
-            cap_row, text="📸", font=("Arial", 11), text_color="#aaaaaa"
+            cap_row, text="Capturas", font=ui_font(10, "bold"), text_color=C["subtle"]
         ).pack(side="left")
         self.screenshot_label = ctk.CTkLabel(
-            cap_row, text="0", font=("Arial", 11, "bold"), text_color="#ffffff"
+            cap_row, text="0", font=mono_font(10, "bold"), text_color=C["text"]
         )
         self.screenshot_label.pack(side="left", padx=4)
 
         # Onda en vivo + botón preview a la derecha del header
         wave_col = ctk.CTkFrame(header, fg_color="transparent")
-        wave_col.pack(side="left", fill="both", expand=True, padx=(0, 10), pady=8)
+        wave_col.pack(side="left", fill="both", expand=True, padx=0, pady=(4, 0))
 
         wave_top = ctk.CTkFrame(wave_col, fg_color="transparent")
         wave_top.pack(fill="x")
         ctk.CTkLabel(
             wave_top,
-            text="🌊 Onda en vivo",
-            font=("Arial", 10, "bold"),
-            text_color="#666666",
+            text="SEÑAL EN VIVO",
+            font=ui_font(9, "bold"),
+            text_color=C["subtle"],
         ).pack(side="left")
         self.preview_btn = ctk.CTkButton(
             wave_top,
             text="▶ Preview",
             width=90,
             height=22,
-            fg_color="#2c5282",
-            hover_color="#3182ce",
-            font=("Arial", 10),
+            fg_color=C["info_soft"],
+            hover_color=C["info"],
+            border_width=1,
+            border_color=C["info"],
+            font=ui_font(10, "bold"),
             command=self.toggle_preview,
         )
         self.preview_btn.pack(side="right")
 
-        self.waveform = WaveformVisualizer(wave_col, height=55)
+        self.waveform = WaveformVisualizer(wave_col, height=58, show_header=False)
         self.waveform.pack(fill="x", pady=(2, 0))
 
         # --- Copiloto: panel central, ocupa casi toda la altura restante ---
         self.copilot_panel = CopilotPanel(self.recording_content, on_copy=self._copy_to_clipboard)
-        self.copilot_panel.pack(fill="both", expand=True, pady=(0, 6))
+        self.copilot_panel.pack(fill="both", expand=True, pady=(0, 10))
 
         # --- Panel inferior (Chat + Logs) ---
         self.bottom_panel = BottomPanel(
@@ -453,41 +558,54 @@ class EntenderGUI(ctk.CTk):
         for line in logbus.snapshot():
             self.bottom_panel.append_log(line)
         logbus.subscribe(lambda line: self.after(0, self.bottom_panel.append_log, line)) #type: ignore
+        self._set_session_phase("idle")
     
     def create_companion_tab(self):
-        wrapper = ctk.CTkFrame(self.tab_companion, fg_color="transparent")
-        wrapper.pack(expand=True, fill="both", padx=40, pady=20)
+        wrapper = ctk.CTkFrame(
+            self.tab_companion,
+            fg_color="transparent",
+            corner_radius=0,
+            border_width=0,
+        )
+        wrapper.pack(expand=True, fill="both", padx=24, pady=28)
 
         ctk.CTkLabel(
             wrapper,
-            text="📱 Modo Compañero",
-            font=("Arial", 22, "bold"),
+            text="Modo Compañero",
+            font=ui_font(22, "bold"),
+            text_color=C["text"],
         ).pack(pady=(10, 5))
 
         ctk.CTkLabel(
             wrapper,
             text="Inicia el servidor, escanea el QR con tu celular en la misma red WiFi\n"
                  "y úsalo como cámara auxiliar durante la grabación.",
-            font=("Arial", 12),
-            text_color="#aaaaaa",
+            font=ui_font(12),
+            text_color=C["muted"],
             justify="center"
         ).pack(pady=(0, 20))
 
         self.companion_status_label = ctk.CTkLabel(
             wrapper,
             text="🔴 Servidor inactivo",
-            font=("Arial", 14, "bold"),
-            text_color="#aa3333",
+            font=ui_font(13, "bold"),
+            text_color=C["danger"],
         )
         self.companion_status_label.pack(pady=10)
 
-        self.companion_qr_frame = ctk.CTkFrame(wrapper, fg_color="#1a1a1a", corner_radius=12)
+        self.companion_qr_frame = ctk.CTkFrame(
+            wrapper,
+            fg_color=C["canvas"],
+            corner_radius=14,
+            border_width=1,
+            border_color=C["border_strong"],
+        )
         self.companion_qr_frame.pack(pady=15)
 
         self.companion_qr_label = ctk.CTkLabel(
             self.companion_qr_frame,
             text="(QR aparecerá aquí al activar)",
-            text_color="#666666",
+            text_color=C["subtle"],
             width=260,
             height=260,
         )
@@ -496,38 +614,59 @@ class EntenderGUI(ctk.CTk):
         self.companion_url_label = ctk.CTkLabel(
             wrapper,
             text="",
-            font=("Consolas", 11),
-            text_color="#88aaff",
+            font=mono_font(11),
+            text_color=C["info"],
         )
         self.companion_url_label.pack(pady=5)
 
         self.companion_count_label = ctk.CTkLabel(
             wrapper,
             text="📸 Fotos recibidas del móvil: 0",
-            font=("Arial", 12),
-            text_color="#aaaaaa",
+            font=ui_font(12),
+            text_color=C["muted"],
         )
         self.companion_count_label.pack(pady=5)
 
     def create_sessions_tab(self):
         header = ctk.CTkFrame(self.tab_sessions, fg_color="transparent")
-        header.pack(fill="x", padx=10, pady=(10, 0))
+        header.pack(fill="x", padx=10, pady=(14, 6))
 
         ctk.CTkLabel(
             header,
-            text="📁 Sesiones grabadas",
-            font=("Arial", 16, "bold")
+            text="Sesiones grabadas",
+            font=ui_font(18, "bold"),
+            text_color=C["text"],
         ).pack(side="left")
 
         ctk.CTkButton(
             header,
-            text="🔄 Refrescar",
+            text="↻  Refrescar",
             width=100,
-            height=28,
-            fg_color="#444444",
-            hover_color="#555555",
+            height=32,
+            fg_color=C["surface_alt"],
+            hover_color=C["card_hover"],
+            border_width=1,
+            border_color=C["border"],
+            font=ui_font(11, "bold"),
             command=self.load_sessions
         ).pack(side="right")
+
+        self.session_search = ctk.CTkEntry(
+            header,
+            width=280,
+            height=32,
+            placeholder_text="Buscar por nombre o fecha…",
+            font=ui_font(11),
+            fg_color=C["surface_alt"],
+            border_color=C["border"],
+            text_color=C["text"],
+            placeholder_text_color=C["subtle"],
+        )
+        self.session_search.pack(side="right", padx=(0, 8))
+        self.session_search.bind(
+            "<KeyRelease>",
+            lambda _event: self.session_list.filter_sessions(self.session_search.get()),
+        )
 
         self.session_list = SessionList(
             self.tab_sessions,
@@ -537,147 +676,385 @@ class EntenderGUI(ctk.CTk):
         self.session_list.pack(fill="both", expand=True, padx=10, pady=10)
     
     def create_tests_tab(self):
-        tests_frame = ctk.CTkScrollableFrame(self.tab_tests, label_text="Pruebas de Dispositivos")
+        tests_frame = ctk.CTkScrollableFrame(
+            self.tab_tests,
+            label_text="Diagnóstico de dispositivos",
+            fg_color="transparent",
+            label_font=ui_font(16, "bold"),
+            label_text_color=C["text"],
+        )
         tests_frame.pack(fill="both", expand=True, padx=10, pady=10)
         
-        mic_test_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
-        mic_test_frame.pack(fill="x", pady=10)
+        mic_test_frame = self._test_card(tests_frame)
+        mic_test_frame.pack(fill="x", pady=8, padx=4)
         
         mic_test_title = ctk.CTkLabel(
             mic_test_frame,
             text="🎤 Prueba de Micrófono",
-            font=("Arial", 14, "bold"),
+            font=ui_font(14, "bold"),
+            text_color=C["text"],
             anchor="w"
         )
-        mic_test_title.pack(fill="x", pady=(0, 5))
+        mic_test_title.pack(fill="x", padx=14, pady=(14, 5))
         
         mic_test_desc = ctk.CTkLabel(
             mic_test_frame,
             text="Graba 3 segundos del micrófono seleccionado y muestra el nivel de audio",
-            font=("Arial", 11),
-            text_color="#888888",
+            font=ui_font(11),
+            text_color=C["muted"],
             anchor="w"
         )
-        mic_test_desc.pack(fill="x", pady=(0, 10))
+        mic_test_desc.pack(fill="x", padx=14, pady=(0, 10))
         
         mic_test_btn = ctk.CTkButton(
             mic_test_frame,
             text="▶ Iniciar Prueba de Micrófono",
-            fg_color="#0066aa",
-            hover_color="#0088cc",
+            fg_color=C["info_soft"],
+            hover_color=C["info"],
+            border_width=1,
+            border_color=C["info"],
             height=40,
             command=self.test_microphone
         )
-        mic_test_btn.pack(fill="x", pady=5)
+        mic_test_btn.pack(fill="x", padx=14, pady=5)
         
         self.mic_test_result = ctk.CTkLabel(
             mic_test_frame,
             text="",
-            font=("Arial", 11),
-            text_color="#888888",
+            font=ui_font(11),
+            text_color=C["muted"],
             anchor="w"
         )
-        self.mic_test_result.pack(fill="x", pady=5)
+        self.mic_test_result.pack(fill="x", padx=14, pady=(5, 12))
         
-        dual_test_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
-        dual_test_frame.pack(fill="x", pady=10)
+        dual_test_frame = self._test_card(tests_frame)
+        dual_test_frame.pack(fill="x", pady=8, padx=4)
         
         dual_test_title = ctk.CTkLabel(
             dual_test_frame,
             text="🎧 Prueba de Audio Dual (Sistema + Micrófono)",
-            font=("Arial", 14, "bold"),
+            font=ui_font(14, "bold"),
+            text_color=C["text"],
             anchor="w"
         )
-        dual_test_title.pack(fill="x", pady=(0, 5))
+        dual_test_title.pack(fill="x", padx=14, pady=(14, 5))
         
         dual_test_desc = ctk.CTkLabel(
             dual_test_frame,
             text="Graba 5 segundos de audio del sistema y del micrófono simultáneamente",
-            font=("Arial", 11),
-            text_color="#888888",
+            font=ui_font(11),
+            text_color=C["muted"],
             anchor="w"
         )
-        dual_test_desc.pack(fill="x", pady=(0, 10))
+        dual_test_desc.pack(fill="x", padx=14, pady=(0, 10))
         
         dual_test_btn = ctk.CTkButton(
             dual_test_frame,
             text="▶ Iniciar Prueba Dual",
-            fg_color="#aa6600",
-            hover_color="#cc8822",
+            fg_color=C["warning_soft"],
+            hover_color="#5A421A",
+            border_width=1,
+            border_color=C["warning"],
             height=40,
             command=self.test_dual_channels
         )
-        dual_test_btn.pack(fill="x", pady=5)
+        dual_test_btn.pack(fill="x", padx=14, pady=5)
         
         self.dual_test_result = ctk.CTkLabel(
             dual_test_frame,
             text="",
-            font=("Arial", 11),
-            text_color="#888888",
+            font=ui_font(11),
+            text_color=C["muted"],
             anchor="w"
         )
-        self.dual_test_result.pack(fill="x", pady=5)
+        self.dual_test_result.pack(fill="x", padx=14, pady=(5, 12))
         
-        screenshot_test_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
-        screenshot_test_frame.pack(fill="x", pady=10)
+        screenshot_test_frame = self._test_card(tests_frame)
+        screenshot_test_frame.pack(fill="x", pady=8, padx=4)
         
         screenshot_test_title = ctk.CTkLabel(
             screenshot_test_frame,
             text="📸 Prueba de Captura de Pantalla",
-            font=("Arial", 14, "bold"),
+            font=ui_font(14, "bold"),
+            text_color=C["text"],
             anchor="w"
         )
-        screenshot_test_title.pack(fill="x", pady=(0, 5))
+        screenshot_test_title.pack(fill="x", padx=14, pady=(14, 5))
         
         screenshot_test_desc = ctk.CTkLabel(
             screenshot_test_frame,
             text="Realiza una captura de pantalla y la guarda como prueba_screenshot.png",
-            font=("Arial", 11),
-            text_color="#888888",
+            font=ui_font(11),
+            text_color=C["muted"],
             anchor="w"
         )
-        screenshot_test_desc.pack(fill="x", pady=(0, 10))
+        screenshot_test_desc.pack(fill="x", padx=14, pady=(0, 10))
         
         screenshot_test_btn = ctk.CTkButton(
             screenshot_test_frame,
             text="📸 Realizar Captura de Prueba",
-            fg_color="#00aa66",
-            hover_color="#00cc88",
+            fg_color=C["success_soft"],
+            hover_color="#1B4D2D",
+            border_width=1,
+            border_color=C["success"],
             height=40,
             command=self.test_screenshot
         )
-        screenshot_test_btn.pack(fill="x", pady=5)
+        screenshot_test_btn.pack(fill="x", padx=14, pady=5)
         
         self.screenshot_test_result = ctk.CTkLabel(
             screenshot_test_frame,
             text="",
-            font=("Arial", 11),
-            text_color="#888888",
+            font=ui_font(11),
+            text_color=C["muted"],
             anchor="w"
         )
-        self.screenshot_test_result.pack(fill="x", pady=5)
+        self.screenshot_test_result.pack(fill="x", padx=14, pady=(5, 12))
         
-        devices_info_frame = ctk.CTkFrame(tests_frame, fg_color="transparent")
-        devices_info_frame.pack(fill="x", pady=10)
+        devices_info_frame = self._test_card(tests_frame)
+        devices_info_frame.pack(fill="x", pady=8, padx=4)
         
         devices_info_title = ctk.CTkLabel(
             devices_info_frame,
             text="📋 Información de Dispositivos",
-            font=("Arial", 14, "bold"),
+            font=ui_font(14, "bold"),
+            text_color=C["text"],
             anchor="w"
         )
-        devices_info_title.pack(fill="x", pady=(0, 5))
+        devices_info_title.pack(fill="x", padx=14, pady=(14, 5))
         
         devices_info_btn = ctk.CTkButton(
             devices_info_frame,
             text="🔄 Listar Dispositivos de Audio",
-            fg_color="#666666",
-            hover_color="#888888",
+            fg_color=C["surface_alt"],
+            hover_color=C["card_hover"],
+            border_width=1,
+            border_color=C["border_strong"],
             height=40,
             command=self.show_audio_devices
         )
-        devices_info_btn.pack(fill="x", pady=5)
+        devices_info_btn.pack(fill="x", padx=14, pady=(5, 14))
+
+    def _test_card(self, parent):
+        """Create the shared card surface used by diagnostic actions."""
+
+        return ctk.CTkFrame(
+            parent,
+            fg_color=C["surface_alt"],
+            corner_radius=6,
+            border_width=0,
+        )
     
+    def create_settings_tab(self):
+        # La barra de acciones se ancla abajo (fuera del scroll) para que el
+        # boton Guardar siga visible por muchas keys que haya en la lista.
+        actions = ctk.CTkFrame(self.tab_settings, fg_color="transparent")
+        actions.pack(side="bottom", fill="x", padx=14, pady=(6, 12))
+
+        buttons_row = ctk.CTkFrame(actions, fg_color="transparent")
+        buttons_row.pack(fill="x")
+
+        ctk.CTkButton(
+            buttons_row,
+            text="Guardar keys",
+            font=ui_font(12, "bold"),
+            fg_color=C["primary"],
+            hover_color=C["primary_hover"],
+            text_color=C["text"],
+            width=150,
+            height=38,
+            corner_radius=9,
+            command=self.save_api_keys,
+        ).pack(side="left")
+
+        self.api_key_feedback = ctk.CTkLabel(
+            buttons_row,
+            text="",
+            font=ui_font(11),
+            text_color=C["muted"],
+            anchor="w",
+            justify="left",
+            wraplength=560,
+        )
+        self.api_key_feedback.pack(side="left", padx=14, fill="x", expand=True)
+
+        ctk.CTkLabel(
+            actions,
+            text=f"Archivo: {settings.env_path()}",
+            font=mono_font(10),
+            text_color=C["subtle"],
+            anchor="w",
+        ).pack(fill="x", pady=(8, 0))
+
+        frame = ctk.CTkScrollableFrame(
+            self.tab_settings,
+            fg_color="transparent",
+        )
+        frame.pack(side="top", fill="both", expand=True, padx=10, pady=(10, 0))
+
+        ctk.CTkLabel(
+            frame,
+            text="API Keys",
+            font=ui_font(18, "bold"),
+            text_color=C["text"],
+            anchor="w",
+        ).pack(fill="x", padx=4, pady=(6, 2))
+
+        ctk.CTkLabel(
+            frame,
+            text="Se guardan en el archivo .env de tu equipo y no salen de aquí. "
+                 "Puedes cambiarlas sin cerrar la aplicación.",
+            font=ui_font(11),
+            text_color=C["muted"],
+            anchor="w",
+            justify="left",
+            wraplength=680,
+        ).pack(fill="x", padx=4, pady=(0, 16))
+
+        self.api_key_entries = {}
+        self.api_key_status_labels = {}
+        self.api_key_toggle_buttons = {}
+
+        for spec in settings.API_KEYS:
+            self._api_key_card(frame, spec)
+
+        self._refresh_api_key_status()
+
+    def _api_key_card(self, parent, spec):
+        """Fila de formulario para una API key: estado, campo oculto y ayuda."""
+
+        var = spec["var"]
+        card = ctk.CTkFrame(
+            parent,
+            fg_color=C["surface_alt"],
+            corner_radius=6,
+            border_width=0,
+        )
+        card.pack(fill="x", padx=4, pady=6)
+
+        header = ctk.CTkFrame(card, fg_color="transparent")
+        header.pack(fill="x", padx=14, pady=(12, 2))
+
+        ctk.CTkLabel(
+            header,
+            text=spec["label"],
+            font=ui_font(13, "bold"),
+            text_color=C["text"],
+            anchor="w",
+        ).pack(side="left")
+
+        status = ctk.CTkLabel(
+            header,
+            text="",
+            font=ui_font(11, "bold"),
+            anchor="e",
+        )
+        status.pack(side="right")
+        self.api_key_status_labels[var] = status
+
+        ctk.CTkLabel(
+            card,
+            text=spec["detail"],
+            font=ui_font(11),
+            text_color=C["muted"],
+            anchor="w",
+            justify="left",
+        ).pack(fill="x", padx=14, pady=(0, 8))
+
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(fill="x", padx=14, pady=(0, 6))
+
+        entry = ctk.CTkEntry(
+            row,
+            height=36,
+            show="•",
+            placeholder_text=f"Pega aquí tu {spec['label']} key",
+            font=mono_font(11),
+            fg_color=C["surface"],
+            border_color=C["border"],
+            text_color=C["text"],
+            placeholder_text_color=C["subtle"],
+        )
+        entry.pack(side="left", fill="x", expand=True)
+        entry.insert(0, settings.get_api_key(var))
+        self.api_key_entries[var] = entry
+
+        toggle = ctk.CTkButton(
+            row,
+            text="Ver",
+            width=52,
+            height=36,
+            font=ui_font(11, "bold"),
+            fg_color=C["surface"],
+            hover_color=C["card_hover"],
+            border_width=1,
+            border_color=C["border"],
+            text_color=C["text_secondary"],
+            command=lambda v=var: self._toggle_api_key_visibility(v),
+        )
+        toggle.pack(side="left", padx=(8, 0))
+        self.api_key_toggle_buttons[var] = toggle
+
+        ctk.CTkLabel(
+            card,
+            text=f"Obtenla en {spec['url']}",
+            font=mono_font(10),
+            text_color=C["subtle"],
+            anchor="w",
+        ).pack(fill="x", padx=14, pady=(0, 12))
+
+    def _toggle_api_key_visibility(self, var: str):
+        entry = self.api_key_entries[var]
+        hidden = entry.cget("show") == "•"
+        entry.configure(show="" if hidden else "•")
+        self.api_key_toggle_buttons[var].configure(text="Ocultar" if hidden else "Ver")
+
+    def _refresh_api_key_status(self):
+        """Pinta el estado de cada key según lo que hay guardado, no lo tecleado."""
+
+        for var, label in self.api_key_status_labels.items():
+            if settings.get_api_key(var):
+                label.configure(text="● Configurada", text_color=C["success"])
+            else:
+                label.configure(text="● Falta", text_color=C["warning"])
+
+    def save_api_keys(self):
+        values = {var: entry.get().strip() for var, entry in self.api_key_entries.items()}
+        try:
+            path = settings.save_api_keys(values)
+        except Exception as e:
+            self.api_key_feedback.configure(
+                text=f"No se pudo guardar: {e}", text_color=C["danger"]
+            )
+            logbus.log(f"[Ajustes] Error al guardar las API keys: {e}")
+            return
+
+        for var, entry in self.api_key_entries.items():
+            entry.delete(0, "end")
+            entry.insert(0, settings.get_api_key(var))
+            entry.configure(show="•")
+            self.api_key_toggle_buttons[var].configure(text="Ver")
+
+        self._refresh_api_key_status()
+        logbus.log(f"[Ajustes] API keys guardadas en {path}")
+
+        missing = settings.missing_api_keys()
+        if missing:
+            self.api_key_feedback.configure(
+                text="Guardado. Todavía faltan: " + ", ".join(missing),
+                text_color=C["warning"],
+            )
+        elif self.copilot_enabled:
+            self.api_key_feedback.configure(
+                text="Guardado. Desactiva y vuelve a activar el Copiloto para que use las keys nuevas.",
+                text_color=C["info"],
+            )
+        else:
+            self.api_key_feedback.configure(
+                text="Guardado. Todas las keys están configuradas.",
+                text_color=C["success"],
+            )
+
     def load_devices(self):
         with pyaudio.PyAudio() as p:
             wasapi_info = p.get_host_api_info_by_type(pyaudio.paWASAPI)
@@ -737,7 +1114,10 @@ class EntenderGUI(ctk.CTk):
         self.status_indicator.set_status("recording")
         self._set_recording_controls("recording")
         
-        self.session_info_label.configure(text=f"Sesión Activa: {os.path.basename(self.folder)}")
+        self.session_info_label.configure(
+            text=f"Sesión activa · {os.path.basename(self.folder)}",
+            text_color=C["muted"],
+        )
         self.screenshot_label.configure(text="0")
         self.update_time_label()
         
@@ -791,7 +1171,7 @@ class EntenderGUI(ctk.CTk):
             hours = int(elapsed // 3600)
             minutes = int((elapsed % 3600) // 60)
             seconds = int(elapsed % 60)
-            self.time_label.configure(text=f"Tiempo: {hours:02d}:{minutes:02d}:{seconds:02d}")
+            self.time_label.configure(text=f"{hours:02d}:{minutes:02d}:{seconds:02d}")
     
     def recording_loop(self):
         with pyaudio.PyAudio() as p:
@@ -901,6 +1281,10 @@ class EntenderGUI(ctk.CTk):
         
         self.status_indicator.set_status("processing")
         self._set_recording_controls("processing")
+        self.session_info_label.configure(
+            text=f"Guardando y transcribiendo · {os.path.basename(self.folder)}",
+            text_color=C["warning"],
+        )
         
         self.save_recording()
     
@@ -997,14 +1381,30 @@ class EntenderGUI(ctk.CTk):
 
         except Exception as e:
             print(f"Error saving/transcribing: {e}")
-            self.after(0, lambda: self.status_indicator.set_status("idle")) # Or error status
-            # Re-enable buttons if error
-            self.after(0, self._enable_buttons)
+            self.after(0, self._on_processing_error, str(e))
 
     def _on_transcription_complete(self):
-        self.status_indicator.set_status("ready")
         self._enable_buttons()
+        self.status_indicator.set_status("ready")
+        self._set_session_phase("ready")
+        self.session_info_label.configure(
+            text=f"Sesión completada · {os.path.basename(self.folder)}",
+            text_color=C["success"],
+        )
         self.load_sessions()
+
+    def _on_processing_error(self, error: str):
+        self._enable_buttons()
+        self.status_indicator.set_status("error")
+        self.phase_label.configure(
+            text="  ● ERROR  ",
+            text_color=C["danger"],
+            fg_color=C["danger_soft"],
+        )
+        self.session_info_label.configure(
+            text=f"No se pudo completar la sesión · {error}",
+            text_color=C["danger"],
+        )
         
     def _enable_buttons(self):
         self._set_recording_controls("idle")
@@ -1463,6 +1863,12 @@ class EntenderGUI(ctk.CTk):
             self._disable_copilot()
 
     def _enable_copilot(self):
+        if not settings.get_api_key("ANTHROPIC_API_KEY"):
+            aviso = "Falta la API key de Anthropic. Cárgala en la pestaña Ajustes."
+            logbus.log(f"[Copilot] {aviso}")
+            self.copilot_panel.summary_label.configure(text=f"❌ {aviso}", text_color="#ef4444")
+            self.tabs.set("Ajustes")
+            return
         try:
             self.cost_tracker = CostTracker(on_update=self._on_cost_update)
             self.copilot_analyzer = CopilotAnalyzer(cost_tracker=self.cost_tracker)
@@ -1733,14 +2139,24 @@ class EntenderGUI(ctk.CTk):
 
     def _start_preview(self):
         self.preview_active = True
-        self.preview_btn.configure(text="⏹ Stop Preview", fg_color="#7a1f1f", hover_color="#a02828")
+        self.preview_btn.configure(
+            text="■ Detener preview",
+            fg_color=C["danger_soft"],
+            hover_color="#51232B",
+            border_color=C["danger"],
+        )
         self.preview_thread = threading.Thread(target=self._preview_loop, daemon=True)
         self.preview_thread.start()
         self._update_preview_visuals()
 
     def _stop_preview(self):
         self.preview_active = False
-        self.preview_btn.configure(text="▶ Preview", fg_color="#2c5282", hover_color="#3182ce")
+        self.preview_btn.configure(
+            text="▶ Preview",
+            fg_color=C["info_soft"],
+            hover_color=C["info"],
+            border_color=C["info"],
+        )
 
     def _update_preview_visuals(self):
         if self.preview_active:
@@ -1804,7 +2220,10 @@ class EntenderGUI(ctk.CTk):
                 print(f"Error abriendo streams de preview: {e}")
                 self.preview_active = False
                 self.after(0, lambda: self.preview_btn.configure(
-                    text="▶ Preview", fg_color="#2c5282", hover_color="#3182ce"
+                    text="▶ Preview",
+                    fg_color=C["info_soft"],
+                    hover_color=C["info"],
+                    border_color=C["info"],
                 ))
 
     def _on_close(self):

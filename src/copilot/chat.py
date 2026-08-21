@@ -4,12 +4,12 @@ A diferencia del analizador incremental (que devuelve JSON estructurado), el
 chat conversa en lenguaje natural y puede modificar el MeetingState mediante
 herramientas (tool use de Anthropic).
 """
-import os
 import time
 from typing import Optional
 
 from anthropic import Anthropic
 
+from ..config import settings
 from .state import MeetingState, Question, Doubt, Decision
 from .logbus import log
 from .cost_tracker import CostTracker
@@ -151,7 +151,7 @@ def _apply_tool(state: MeetingState, name: str, args: dict) -> str:
 
 class CopilotChat:
     def __init__(self, api_key: Optional[str] = None, cost_tracker: Optional[CostTracker] = None):
-        self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY")
+        self.api_key = api_key or settings.ANTHROPIC_API_KEY
         if not self.api_key:
             raise RuntimeError("Falta ANTHROPIC_API_KEY para el chat.")
         self.client = Anthropic(api_key=self.api_key)

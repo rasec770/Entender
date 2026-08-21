@@ -2,13 +2,13 @@ import httpx
 import base64
 import os
 from openai import OpenAI
-from ..config.settings import OPENROUTER_API_KEY
+from ..config import settings
 
 def get_ai_client():
     http_client = httpx.Client(timeout=120.0, verify=False)
     return OpenAI(
         base_url="https://openrouter.ai/api/v1",
-        api_key=OPENROUTER_API_KEY,
+        api_key=settings.OPENROUTER_API_KEY,
         http_client=http_client,
     )
 

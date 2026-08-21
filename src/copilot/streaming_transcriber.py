@@ -12,13 +12,13 @@ Mensajes que envia el server (JSON):
 Audio que esperamos enviar: binary frames de PCM 16-bit mono 16kHz.
 """
 import json
-import os
 import threading
 from typing import Callable, Optional
 from urllib.parse import urlencode
 
 import websocket  # type: ignore
 
+from ..config import settings
 from .logbus import log
 from .cost_tracker import CostTracker
 
@@ -57,7 +57,7 @@ class StreamingTranscriber:
         self.on_partial = on_partial
         self.on_final = on_final
         self.sample_rate = sample_rate
-        self.api_key = api_key or os.getenv("ASSEMBLYAI_API_KEY")
+        self.api_key = api_key or settings.ASSEMBLYAI_API_KEY
         if not self.api_key:
             raise RuntimeError("Falta ASSEMBLYAI_API_KEY para streaming.")
         self.format_turns = format_turns

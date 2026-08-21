@@ -3,18 +3,17 @@ import httpx
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
-from ..config.settings import OPENROUTER_API_KEY
+from ..config import settings
 
-http_client = httpx.Client(
-    timeout=120.0,
-    verify=False
-)
 
-client = OpenAI(
-  base_url="https://openrouter.ai/api/v1",
-  api_key=OPENROUTER_API_KEY,
-  http_client=http_client,
-)
+def get_client():
+    """Cliente de OpenRouter creado al vuelo con la key vigente."""
+    http_client = httpx.Client(timeout=120.0, verify=False)
+    return OpenAI(
+        base_url="https://openrouter.ai/api/v1",
+        api_key=settings.OPENROUTER_API_KEY,
+        http_client=http_client,
+    )
 
 def analizar_transcripcion(archivo_md):
     print(f"Leyendo archivo: {archivo_md}")
@@ -47,7 +46,7 @@ def analizar_transcripcion(archivo_md):
     ]
 
     try:
-        response = client.chat.completions.create(
+        response = get_client().chat.completions.create(
             model="anthropic/claude-sonnet-4.6",
             messages=mensajes,
             extra_headers={
@@ -85,7 +84,7 @@ def analizar_transcripcion(archivo_md):
             
             try:
                 print("Pensando...")
-                chat_response = client.chat.completions.create(
+                chat_response = get_client().chat.completions.create(
                     model="anthropic/claude-sonnet-4.6",
                     messages=mensajes
                 )
